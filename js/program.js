@@ -17,7 +17,7 @@
 import { state, exercise, pattern, bodyweight, saveSettings, saveProgram, cleanValues, CATEGORY_DEFAULTS } from "./state.js";
 import { exerciseSeries, stalled, runWeeks, muscleStats } from "./history.js";
 import { MUSCLES, MINOR_MUSCLES } from "./library.js";
-import { daysBetween } from "./progression.js";
+import { daysBetween, RETURN_AFTER_DAYS } from "./progression.js";
 import { WEIGHTED } from "./strong.js";
 
 /** The favorites until the user stars exercises of their own: squat, bench press and deadlift. */
@@ -289,7 +289,8 @@ export const plainBodyweight = (id) => exercise(id).equipment === "bodyweight" &
 const ROTATE_WEEKS = 8;
 
 /**
- * A change of exercise that is due, as {to, why}, or null; never for a favorite. A plain
+ * A change of exercise that is due, as {to, why}, or null; never for a favorite, and never for an
+ * exercise back after a break longer than RETURN_AFTER_DAYS, which the break has rested. A plain
  * bodyweight exercise whose sets all reached the top of the rep range moves on to its weighted
  * variant, except in a workout of bodyweight exercises only. Otherwise a change is due when the
  * exercise stalls or has run for ROTATE_WEEKS without a break: planned variation every few weeks
@@ -301,7 +302,8 @@ const ROTATE_WEEKS = 8;
 export function proposeChange(id, slot, exclude, { bodyweightOnly = false } = {}) {
   const today = new Date();
   const entries = state.index.get(id) ?? [];
-  if (!entries.length || favorites().includes(id) || today - (state.program.keep?.[id] ?? 0) < ROTATE_WEEKS * 7 * 86400000) return null;
+  if (!entries.length || favorites().includes(id) || today - (state.program.keep?.[id] ?? 0) < ROTATE_WEEKS * 7 * 86400000
+    || daysBetween(entries.at(-1).date, today) > RETURN_AFTER_DAYS) return null;
   const twin = WEIGHTED[id];
   if (twin && !bodyweightOnly && !exclude.includes(twin) && entries.at(-1).sets.every((s) => s.reps >= targetFor(id).reps[1])) {
     return { to: twin, why: "Every set reached the top of the rep range, so add weight" };

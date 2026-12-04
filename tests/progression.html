@@ -5,12 +5,13 @@
 <script type="module">
 import { e1rm, planExercise, nextSetWeight, warmupSets, finisherSets, nextTemplateId } from "../js/progression.js";
 import { indexByExercise, sessionRecords, stalled, records, muscleShares, weeklyStats, cleanSession, setCount } from "../js/history.js";
-import { cleanProgram, trainingValue, warmupFor, builtinDays, dayPlan, template } from "../js/program.js";
+import { cleanProgram, trainingValue, warmupFor, builtinDays, dayPlan, template, proposeChange } from "../js/program.js";
 import { state, cleanSettings, storedSettings } from "../js/state.js";
 import { parseCsv, csvKind, weighIns, strongSessions, splitWeighted } from "../js/strong.js";
 import { encrypt, decrypt, deriveKey, stable } from "../js/sync.js";
 import { afterSet, firstOpen } from "../js/rest.js";
 import { carryDown, isUntouched } from "../js/carry.js";
+import { entryLayout } from "../js/workout.js";
 import { moveItem, toggleLink, moveLinked, removeLinked } from "../js/reorder.js";
 import { loadLibrary } from "../js/library.js";
 import { encryptPush, fromBase64 } from "../js/push.js";
@@ -80,6 +81,9 @@ check("finisher: myo-reps, three mini-sets of a third", finisherSets("myo", 16, 
 check("finisher sets do not steer the plan", brief(planExercise({ ex: db, target, nSets: 2, today, bodyweight: 90,
   history: [{ date: daysAgo(5), sets: [{ kg: 68, reps: 8, rir: 1 }, { kg: 68, reps: 8, rir: 1 }, { kg: 68, reps: 3, rir: 0, type: "myo" }] }] })),
   { mode: "up", kg: [72, 72], reps: [6, 6] });
+check("swap: the layout counts working sets without warm-ups and finisher sets",
+  entryLayout({ slot: "s1", superset: false, finisher: "myo", sets: [{ warmup: true }, {}, {}, {}, { type: "myo" }, { type: "myo" }, { type: "myo" }] }),
+  { id: "s1", sets: 3, finisher: "myo", superset: false });
 check("finisher sets count half for volume", setCount([{ kg: 1, reps: 1 }, { kg: 1, reps: 1, type: "drop" }, { kg: 1, reps: 1, type: "myo" }]), 2);
 check("warm-ups: dumbbell compound", warmupSets(68, db), [{ kg: 32, reps: 8 }, { kg: 44, reps: 5 }, { kg: 56, reps: 3 }]);
 const bar = { load: "none", increment: 2.5, equipment: "barbell" };
@@ -116,6 +120,15 @@ check("records: a lighter session sets none", prs.has("c"), false);
 const rec = records([{ date: today, sets: [{ kg: 60, reps: 10 }, { kg: 70, reps: 5 }] }], db, 90);
 check("records: heaviest weight for at least 6 reps", rec.reps.get(6).value, 60);
 check("records: heaviest weight", rec.heaviest.value, 70);
+check("records: the estimated 1RM leaves out the logged RIR",
+  records([{ date: today, sets: [{ kg: 100, reps: 5, rir: 3 }] }], barbell, 90).e1rm.value, e1rm(100, 5, 0));
+const volumePrs = sessionRecords([
+  session("a", "2026-01-01T10:00:00", [[60, 8], [60, 8], [60, 8]]),
+  session("b", "2026-01-08T10:00:00", [[62.5, 8]]),
+  session("c", "2026-01-15T10:00:00", [[60, 8], [60, 8], [60, 8], [60, 8]]),
+], () => db, 90);
+check("records: one heavier set sets the volume record", volumePrs.get("b").find((r) => r.kind === "volume")?.value, 500);
+check("records: more sets of the same weight set no volume record", volumePrs.has("c"), false);
 
 const series = (values) => values.map((e1rm, i) => ({ date: daysAgo(7 * (values.length - i)), e1rm }));
 check("stall: no new best in four sessions", stalled(series([100, 102, 104, 105, 104, 105, 103, 104])), true);
@@ -270,6 +283,9 @@ check("links: removing an exercise of a superset breaks it", after2("a+ b y", (l
   const broken = [];
   for (const p of images) if (!(await fetch(`../img/ex/${encodeURI(p)}`)).ok) broken.push(p);
   check("cues: every image file exists", broken, []);
+  check("library: Leg Curl (Machine) from Strong is the seated leg curl",
+    strongSessions(parseCsv(`Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Reps,Distance,Seconds,RPE
+2026-10-08 15:09:45,Legs,1h,"Leg Curl (Machine)",1,40.0,10.0,0,0.0,`), library).sessions[0].exercises[0].ex, "seated-leg-curl-machine");
 }
 
 check("settings: old ranges and rests read as category values",
@@ -361,6 +377,16 @@ const toBase64 = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "
   const valid = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, verifier, fromBase64(signature), new TextEncoder().encode(`${head}.${claims}`));
   const { aud, sub } = JSON.parse(new TextDecoder().decode(fromBase64(claims)));
   check("push server: a valid VAPID token for the push service", [valid, k, aud, sub], [true, key, "https://web.push.apple.com", "https://jvhulst.github.io/Spotter/"]);
+}
+
+{
+  const weekly = (endDaysAgo) => Array.from({ length: 12 }, (_, i) => ({
+    date: new Date(Date.now() - (endDaysAgo + 7 * (11 - i)) * 86400000), sessionId: `w${i}`, sets: [{ kg: 10, reps: 12, rir: 1 }] }));
+  Object.assign(state, { library: await loadLibrary(), program: cleanProgram({}), settings: cleanSettings() });
+  state.index = new Map([["bicep-curl-dumbbell", weekly(2)]]);
+  check("rotation: twelve weeks in a row proposes a change", Boolean(proposeChange("bicep-curl-dumbbell", null, [])), true);
+  state.index = new Map([["bicep-curl-dumbbell", weekly(400)]]);
+  check("rotation: no change for an exercise back after a long break", proposeChange("bicep-curl-dumbbell", null, []), null);
 }
 
 const failed = results.filter((r) => r.startsWith("FAIL")).length;

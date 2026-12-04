@@ -1,14 +1,19 @@
 // Queries on the training log. Sessions are kept sorted by start time, and only working sets
 // (sets not marked as warm-ups) count toward records, volume and weekly sets.
 
-import { e1rm, effectiveLoad, ASSUMED_RIR, RETURN_AFTER_DAYS, daysBetween } from "./progression.js";
+import { e1rm, effectiveLoad, RETURN_AFTER_DAYS, daysBetween } from "./progression.js";
 
 const DAY_MS = 86400000;
 export const working = (sets) => sets.filter((s) => !s.warmup);
 /** Working sets for weekly volume: a finisher set (drop set or myo-reps mini-set) counts half,
  *  a share chosen by hand, since it adds a few hard reps rather than a full set. */
 export const setCount = (sets) => sets.reduce((n, s) => n + (s.type ? 0.5 : 1), 0);
-export const volumeOf = (sets) => sets.reduce((v, s) => v + (s.kg ?? 0) * s.reps, 0);
+/** Volume of a set: its weight times its reps. */
+export const setVolume = (s) => (s.kg ?? 0) * s.reps;
+/** Volume of a list of sets, for workout and weekly totals. */
+export const volumeOf = (sets) => sets.reduce((v, s) => v + setVolume(s), 0);
+/** The largest volume of one set in a list; the volume of an exercise in its records and charts. */
+export const bestSetVolume = (sets) => Math.max(0, ...sets.map(setVolume));
 
 const ID = /^[\w.:-]{1,80}$/;
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
@@ -74,50 +79,49 @@ export function usageCounts(sessions, today) {
   return usage;
 }
 
-/** Estimated one-rep max of a set. Sets without RIR count as ending at ASSUMED_RIR. */
-export const setE1rm = (s, ex, bodyweight) => e1rm(effectiveLoad(s.kg ?? 0, ex, bodyweight), s.reps, s.rir ?? ASSUMED_RIR);
+/** Estimated one-rep max of a set from the reps performed, for records, charts and the calculator.
+ *  A logged RIR is a guess, so it steers only the plan of the next session (see progression.js). */
+export const setE1rm = (s, ex, bodyweight) => e1rm(effectiveLoad(s.kg ?? 0, ex, bodyweight), s.reps, 0);
 
 /** The set with the highest estimated one-rep max. */
 export const bestSet = (sets, ex, bodyweight) =>
   sets.reduce((best, s) => (!best || setE1rm(s, ex, bodyweight) > setE1rm(best, ex, bodyweight) ? s : best), null);
 
-/** Per session of an exercise: its best estimated one-rep max and its volume (see sessionRecords). */
-export const sessionBest = (sets, ex, bodyweight) => ({ e1rm: Math.max(...sets.map((s) => setE1rm(s, ex, bodyweight))), volume: volumeOf(sets) });
+/** Per session of an exercise: its best estimated one-rep max and its best set volume (see sessionRecords). */
+export const sessionBest = (sets, ex, bodyweight) => ({ e1rm: Math.max(...sets.map((s) => setE1rm(s, ex, bodyweight))), volume: bestSetVolume(sets) });
 
-/** Per session of an exercise: its best estimated one-rep max, heaviest weight and volume. */
+/** Per session of an exercise: its best estimated one-rep max, heaviest weight and best set volume. */
 export function exerciseSeries(entries, ex, bodyweight) {
   return entries.map(({ date, sessionId, sets }) => ({
     date, sessionId,
-    e1rm: Math.max(...sets.map((s) => setE1rm(s, ex, bodyweight))),
+    ...sessionBest(sets, ex, bodyweight),
     top: Math.max(...sets.map((s) => s.kg ?? 0)),
-    volume: volumeOf(sets),
   }));
 }
 
 /**
- * Records of an exercise: the best estimated one-rep max, the heaviest weight, the set and the
- * session with the most volume, and per rep count r from 1 to 12 the heaviest weight lifted for
- * at least r reps. Each record holds the date it was set.
+ * Records of an exercise: the best estimated one-rep max, the heaviest weight, the set with the
+ * most volume, and per rep count r from 1 to 12 the heaviest weight lifted for at least r reps.
+ * Each record holds the date it was set.
  */
 export function records(entries, ex, bodyweight) {
-  const out = { e1rm: null, heaviest: null, bestSet: null, session: null, reps: new Map() };
+  const out = { e1rm: null, heaviest: null, bestSet: null, reps: new Map() };
   const better = (cur, value) => !cur || value > cur.value;
   for (const { date, sets } of entries) {
     for (const s of sets) {
       const est = setE1rm(s, ex, bodyweight);
       if (better(out.e1rm, est)) out.e1rm = { value: est, set: s, date };
       if (better(out.heaviest, s.kg)) out.heaviest = { value: s.kg, set: s, date };
-      if (better(out.bestSet, s.kg * s.reps)) out.bestSet = { value: s.kg * s.reps, set: s, date };
+      if (better(out.bestSet, setVolume(s))) out.bestSet = { value: setVolume(s), set: s, date };
       for (let r = 1; r <= Math.min(12, s.reps); r++) if (better(out.reps.get(r), s.kg)) out.reps.set(r, { value: s.kg, date });
     }
-    if (better(out.session, volumeOf(sets))) out.session = { value: volumeOf(sets), date };
   }
   return out;
 }
 
 /**
  * Records set by each session: an exercise's best estimated one-rep max, heaviest weight or
- * volume above those of all its earlier sessions. The first session of an exercise sets no
+ * set volume above those of all its earlier sessions. The first session of an exercise sets no
  * record. Assisted exercises have no weight record, since less assistance is the harder set.
  * Returns a map from session id to [{ex, kind, value}].
  */

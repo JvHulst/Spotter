@@ -43,7 +43,7 @@ export function setsText(sets) {
   return rirs.length ? `${body} @ RIR ${rirs.join("/")}` : body;
 }
 
-export const RECORD_LABEL = { e1rm: "Est. 1RM", weight: "Heaviest weight", volume: "Volume" };
+export const RECORD_LABEL = { e1rm: "Est. 1RM", weight: "Heaviest weight", volume: "Set volume" };
 
 const MODE_LABEL = { up: "▲ Heavier", reps: "+ Reps", down: "▼ Lighter", return: "↺ After break", new: "New" };
 export const modeBadge = (mode) => `<span class="badge mode-${mode}">${MODE_LABEL[mode]}</span>`;

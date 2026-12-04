@@ -106,7 +106,6 @@ MATCH = {
     "deadlift-barbell": "Barbell Deadlift",
     "good-morning-barbell": "Good Morning",
     "back-extension": "Hyperextensions (Back Extensions)",
-    "leg-curl-machine": "Seated Leg Curl",
     "seated-leg-curl-machine": "Seated Leg Curl",
     "lying-leg-curl-machine": "Lying Leg Curls",
     "nordic-hamstring-curl": "Natural Glute Ham Raise",

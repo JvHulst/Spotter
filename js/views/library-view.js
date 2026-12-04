@@ -5,13 +5,13 @@ import { state, exercise, pattern, bodyweight, saveProgram } from "../state.js";
 import { exerciseCategory, CATEGORY_LABEL, favorites } from "../program.js";
 import { star, starMark } from "./star.js";
 import { trainingRows } from "./training.js";
-import { exerciseSeries, records, bestSet } from "../history.js";
+import { exerciseSeries, records, bestSet, muscleShares } from "../history.js";
 import { loadFor, repsFor, effectiveLoad } from "../progression.js";
 import { MUSCLES, MINOR_MUSCLES } from "../library.js";
 import { lineChart, compact, rangeStart, rangeChips } from "../charts.js";
 import { actions, esc, ago, cap, fmtDate, fmtKg, setsText } from "../ui.js";
 
-const METRICS = { e1rm: "Est. 1RM", top: "Heaviest", volume: "Volume" };
+const METRICS = { e1rm: "Est. 1RM", top: "Heaviest", volume: "Set volume" };
 
 /** Where the Back link of an exercise page leads when the page was opened from the workout. */
 export const exerciseOrigin = { back: null };
@@ -58,12 +58,20 @@ export function exerciseView(id) {
   const entries = state.index.get(id) ?? [];
   const head = `
     <div class="row" style="justify-content:space-between;gap:8px">
-      <div class="small muted">${esc(cap(e.muscle))} · ${esc(pattern(id).label.toLowerCase())} · ${esc(e.equipment)}</div>
+      <div class="small muted">${esc(pattern(id).label)} · ${esc(e.equipment)}</div>
       ${star(id)}
-    </div>${cuesCard(id)}`;
+    </div>${muscleTags(id)}${cuesCard(id)}`;
   const body = entries.length ? head + recordsCard(entries, e) + calculatorCard(id, entries, e) + chartCard(entries, e) + repTable(entries, e) + targetsCard(id, e) + recentList(entries)
     : head + `<div class="empty">No sessions with this exercise yet</div>` + targetsCard(id, e);
   return { title: e.name, back: exerciseOrigin.back ?? "#library", body };
+}
+
+/** The muscles the exercise trains as tags, each filled from the left by the share of a set that
+ *  counts for that muscle in the weekly sets (see muscleShares). */
+function muscleTags(id) {
+  const tags = muscleShares(id, state.library).map(([m, share]) =>
+    `<span class="muscle-tag" style="--share:${share * 100}%">${esc(cap(m))}</span>`).join("");
+  return tags ? `<div class="muscle-tags">${tags}</div>` : "";
 }
 
 /** The exercise's two reference photos (start and end position) and its execution steps. The
@@ -94,7 +102,6 @@ function recordsCard(entries, e) {
       ${tile("Best est. 1RM", `${fmtKg(Math.round(r.e1rm.value))} kg`, `${fmtKg(r.e1rm.set.kg)} × ${r.e1rm.set.reps} · ${when(r.e1rm)}`)}
       ${e.load === "subtract" ? "" : tile("Heaviest weight", `${fmtKg(r.heaviest.value)} kg`, `× ${r.heaviest.set.reps} · ${when(r.heaviest)}`)}
       ${tile("Best set volume", `${compact(r.bestSet.value)} kg`, `${fmtKg(r.bestSet.set.kg)} × ${r.bestSet.set.reps} · ${when(r.bestSet)}`)}
-      ${tile("Best session volume", `${compact(r.session.value)} kg`, when(r.session))}
       ${tile("Sessions", entries.length, `since ${fmtDate(entries[0].date, { month: "short", year: "numeric" })}`)}
     </div>`;
 }

@@ -83,8 +83,7 @@ stiff-leg-deadlift-barbell,Stiff Leg Deadlift (Barbell),hamstrings,hinge,barbell
 deadlift-barbell,Deadlift (Barbell),hamstrings,hinge,barbell,none,2.5,
 good-morning-barbell,Good Morning (Barbell),hamstrings,hinge,barbell,none,2.5,
 back-extension,Back Extension,hamstrings,hinge,bodyweight,none,0,
-leg-curl-machine,Leg Curl (Machine),hamstrings,leg-curl,machine,none,2.5,
-seated-leg-curl-machine,Seated Leg Curl (Machine),hamstrings,leg-curl,machine,none,2.5,
+seated-leg-curl-machine,Seated Leg Curl (Machine),hamstrings,leg-curl,machine,none,2.5,Leg Curl (Machine)
 lying-leg-curl-machine,Lying Leg Curl (Machine),hamstrings,leg-curl,machine,none,2.5,
 nordic-hamstring-curl,Nordic Hamstring Curl,hamstrings,leg-curl,bodyweight,add,0,
 hip-thrust-barbell,Hip Thrust (Barbell),glutes,hip-thrust,barbell,none,2.5,

@@ -27,8 +27,7 @@ export function musclesView() {
       </div>`;
   };
   const body = `
-    <p class="small muted" style="margin:4px 4px 0">Working sets in the last 7 days. Indirect work, such as the biceps in a row,
-    counts half. The bar fills at ${WEEKLY_SETS_GUIDE} sets.</p>
+    <p class="small muted" style="margin:4px 4px 0">Secondary muscles count half. The bar fills at ${WEEKLY_SETS_GUIDE} sets.</p>
     <div class="muscles">${[...MUSCLES, ...MINOR_MUSCLES].map(tile).join("")}</div>`;
   return { title: "Muscles", tab: "muscles", body };
 }

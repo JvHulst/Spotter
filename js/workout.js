@@ -157,10 +157,17 @@ export function setEdited(e) {
   return saveActive();
 }
 
+/** Number of working sets of an entry, without its warm-ups and finisher sets. */
+const workingSets = (entry) => entry.sets.filter((s) => !s.warmup && !s.type).length;
+
+/** The layout of an entry as a slot: its working sets (three when it has none), its finisher and
+ *  its superset link. */
+export const entryLayout = (entry) => ({ id: entry.slot, sets: workingSets(entry) || 3, finisher: entry.finisher ?? "", superset: entry.superset });
+
+/** Replace entry e by exercise id in the same layout (see entryLayout). Its warm-ups, weights and
+ *  reps are planned for the new exercise. */
 export function swapExercise(e, id) {
-  const old = state.active.exercises[e];
-  const slot = template(state.active.template)?.slots.find((x) => x.id === old.slot);
-  state.active.exercises[e] = { ...entryFor(id, slot, old.sets.filter((x) => !x.warmup).length), slot: old.slot, superset: old.superset };
+  state.active.exercises[e] = entryFor(id, entryLayout(state.active.exercises[e]));
   state.active.focus = firstOpen(e);
   return saveActive();
 }
@@ -227,7 +234,7 @@ async function storeSupersets() {
 }
 
 const templateItems = () => state.active.exercises.map((x) => ({
-  ex: x.ex, sets: x.sets.filter((s) => !s.warmup && !s.type).length, superset: x.superset, finisher: x.finisher ?? "", slot: x.slot }));
+  ex: x.ex, sets: workingSets(x), superset: x.superset, finisher: x.finisher ?? "", slot: x.slot }));
 
 /** Save the current exercises as a new template and continue the workout as that template. */
 export async function saveAsTemplate(name) {

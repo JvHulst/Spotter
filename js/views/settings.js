@@ -47,9 +47,7 @@ export function settingsView() {
       <p class="small muted">${plural(state.sessions.length, "workout")}${first ? ` from ${first} to ${last}` : ""} on this device.</p>
       <label class="btn primary block">Import
         <input type="file" accept=".csv,text/csv,.json,application/json" multiple hidden data-change="import"></label>
-      <p class="small muted">A Strong export (in Strong: Settings, Export Strong Data) adds its workouts; importing it again
-        updates them. A CSV file with the columns <code>date</code> (as 2025-12-21) and <code>kg</code> adds weigh-ins.
-        A Spotter backup restores everything it holds.</p>
+      <p class="small muted">Spotter backups, Strong exports, and weigh-ins as CSV with the columns <code>date</code> and <code>kg</code>.</p>
       <button class="btn block" data-action="export">Export backup</button>
     </section>
     <a class="card row" href="#body" style="text-decoration:none;color:inherit">
@@ -59,8 +57,7 @@ export function settingsView() {
     </a>
     <section class="card">
       <div class="eyebrow">Favorites</div>
-      <p class="small muted" style="margin:6px 0 10px">A favorite takes every slot of its movement in the training days, the one starred last when several fit, and never rotates.
-        A training day starts with a favorite when one fits it. Tap the star on an exercise's page in the Library to add or remove it.</p>
+      <p class="small muted" style="margin:6px 0 10px">Favorites are prioritized in training days. They are never swapped out, and a day starts with one.</p>
       <div class="chips" style="flex-wrap:wrap">${favorites().filter((id) => exercise(id)).map((id) =>
         `<a class="chip" href="#exercise-${id}">★ ${esc(exercise(id).name)}</a>`).join("") || `<span class="small muted">No favorites</span>`}</div>
     </section>
@@ -101,9 +98,7 @@ function alertCard() {
   const modes = { off: "Off", push: "Notification" };
   const help = {
     off: "The sound plays only while Spotter is open.",
-    push: pushSupported() ? `A notification ends the rest when Spotter is in the background or the phone is locked.
-      It plays the iPhone's notification sound over your music, and silent mode silences it.`
-      : "Notifications need Spotter on the home screen.",
+    push: pushSupported() ? "A notification tells you when the rest is over." : "Notifications need Spotter on the home screen.",
   };
   return `
     <div class="small muted" style="margin:14px 0 6px">When Spotter is in the background (this device)</div>

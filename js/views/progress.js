@@ -45,8 +45,7 @@ export function progressView() {
 
     <section class="card">
       <div class="eyebrow">Weekly sets per muscle</div>
-      <p class="small muted" style="margin:4px 0 10px">Last 12 weeks, this week on the right. Sets for an exercise's main muscle
-        count fully and sets for its secondary muscles count half.</p>
+      <p class="small muted" style="margin:4px 0 10px">Secondary muscles count half.</p>
       ${heatmap([...MUSCLES, ...MINOR_MUSCLES].map((m) => ({
         label: m,
         cells: weeks.slice(-12).map((w) => {
