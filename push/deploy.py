@@ -3,7 +3,10 @@
 Needs a Cloudflare API token with the one permission Account · Workers Scripts · Edit. Copy the
 token, then run this from the repository root, also after changing worker.js:
 
-    python push/deploy.py
+    python push/deploy.py [SITE ...]
+
+The server is only for the app on the GitHub Pages site of this repository's owner, and on each
+SITE given, such as https://name.github.io. Every deployment sets this list anew.
 
 The script reads the token from the clipboard, empties the clipboard and does not store the token.
 
@@ -12,6 +15,8 @@ Content-Security-Policy of index.html, so that the app may connect to it.
 """
 import json
 import re
+import subprocess
+import sys
 import tkinter
 import urllib.error
 import urllib.request
@@ -63,7 +68,20 @@ def clipboard_token():
     return text
 
 
+def pages_address():
+    """The address of this repository's app on GitHub Pages, from the git remote "origin"."""
+    remote = subprocess.run(["git", "remote", "get-url", "origin"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    found = re.search(r"github\.com[/:]([\w-]+)/([\w.-]+?)(\.git)?/?$", remote)
+    if not found:
+        raise SystemExit('The git remote "origin" is not a GitHub repository, so the address of the app is unknown.')
+    return f"https://{found[1].lower()}.github.io/{found[2]}/"
+
+
 def main():
+    app = pages_address()
+    sites = [app.split("/", 3)[:3], *(site.rstrip("/").split("/") for site in sys.argv[1:])]
+    if any(len(site) != 3 or site[0] not in ("https:", "http:") for site in sites):
+        raise SystemExit("Give each SITE as in https://name.github.io, without a path.")
     token = clipboard_token()
     accounts = call(token, "GET", "/accounts")
     if len(accounts) == 1:
@@ -82,7 +100,13 @@ def main():
     deployed = next((s for s in scripts if s["id"] == NAME), None)
     metadata = {
         "main_module": "worker.js", "compatibility_date": "2025-04-01",
-        "bindings": [{"type": "durable_object_namespace", "name": "SCHEDULER", "class_name": "Scheduler"}],
+        "bindings": [
+            {"type": "durable_object_namespace", "name": "SCHEDULER", "class_name": "Scheduler"},
+            {"type": "plain_text", "name": "SITES", "text": " ".join("/".join(site) for site in sites)},
+            {"type": "plain_text", "name": "CONTACT", "text": app},
+            # At most 60 requests a minute from one network; the namespace is any number unique in the account.
+            {"type": "ratelimit", "name": "LIMIT", "namespace_id": "8030", "simple": {"limit": 60, "period": 60}},
+        ],
     }
     if not deployed or deployed.get("migration_tag") != "v1":
         metadata["migrations"] = {"new_tag": "v1", "new_sqlite_classes": ["Scheduler"]}

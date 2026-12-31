@@ -354,39 +354,59 @@ const toBase64 = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "
   check("push: RFC 8291 example ciphertext", toBase64(body.slice(86)), "8pfeW0KbunFT06SuDKoJH9Ql87S1QUrdirN6GcG7sFz1y1sqLgVi1VhjVkHsUoEsbI_0LpXMuGvnzQ");
 }
 {
-  // The push server against an in-memory stand-in for Durable Object storage.
-  const store = new Map();
-  let alarm = null;
-  const storage = {
-    get: async (k) => store.get(k), put: async (k, v) => { store.set(k, structuredClone(v)); }, delete: async (k) => store.delete(k),
-    list: async ({ prefix }) => new Map([...store].filter(([k]) => k.startsWith(prefix))),
-    setAlarm: async (t) => { alarm = t; }, deleteAlarm: async () => { alarm = null; },
+  // The push server against in-memory stand-ins for its Durable Objects and rate limiter.
+  const objects = new Map();
+  let withinLimit = true;
+  const site = "https://jvhulst.github.io";
+  const env = { SITES: `${site} https://example.org`, CONTACT: `${site}/Spotter/`, LIMIT: { limit: async () => ({ success: withinLimit }) } };
+  const object = (name) => {
+    if (!objects.has(name)) {
+      const o = { store: new Map(), alarm: null };
+      const storage = {
+        get: async (k) => o.store.get(k), put: async (k, v) => { o.store.set(k, structuredClone(v)); }, deleteAll: async () => o.store.clear(),
+        setAlarm: async (t) => { o.alarm = t; }, deleteAlarm: async () => { o.alarm = null; },
+      };
+      o.scheduler = new Scheduler({ storage, blockConcurrencyWhile: (fn) => fn() }, env);
+      objects.set(name, o);
+    }
+    return objects.get(name);
   };
-  const scheduler = new Scheduler({ storage, blockConcurrencyWhile: (fn) => fn() });
-  const env = { SCHEDULER: { idFromName: () => "main", get: () => scheduler } };
-  const call = (method, path, data) => pushServer.fetch(new Request(`https://push.test${path}`, { method, body: data && JSON.stringify(data) }), env);
+  env.SCHEDULER = { idFromName: (name) => name, get: (name) => ({ fetch: (url, init) => object(name).scheduler.fetch(new Request(url, init)) }) };
+  // A plain object, since a page cannot set the Origin header of a Request.
+  const call = (method, path, data, origin = site) => pushServer.fetch({ method, url: `https://push.test${path}`, headers: new Headers({ Origin: origin }),
+    body: data ? new Response(typeof data === "string" ? data : JSON.stringify(data)).body : null }, env);
   const { key } = await (await call("GET", "/key")).json();
   check("push server: a P-256 public key that stays the same", [fromBase64(key).length, fromBase64(key)[0], (await (await call("GET", "/key")).json()).key], [65, 4, key]);
   const apple = "https://web.push.apple.com/abc", google = "https://fcm.googleapis.com/fcm/send/xyz", now = Date.now();
-  const codes = [];
-  for (const [endpoint, at] of [[apple, now + 60000], [google, now + 30000], ["https://example.com/x", now + 1000], [apple, now + 1e9]]) {
-    codes.push((await call("POST", "/schedule", { endpoint, at, body: "AQID" })).status);
-  }
-  check("push server: only push services and near times are accepted", codes, [204, 204, 400, 400]);
-  check("push server: the alarm is the earliest alert", alarm, now + 30000);
+  const alert = { endpoint: apple, at: now + 60000, body: "AQID" };
+  const codes = async (requests) => {
+    const out = [];
+    for (const [data, origin, path = "/schedule", method = "POST"] of requests) out.push((await call(method, path, data, origin)).status);
+    return out;
+  };
+  check("push server: only push services, near times and short messages are accepted", await codes([
+    [alert], [{ ...alert, endpoint: google, at: now + 30000 }], [{ ...alert, endpoint: "https://example.com/x" }], [{ ...alert, endpoint: "main" }],
+    [{ ...alert, at: now + 1e9 }], [{ ...alert, at: -1 }], [{ ...alert, at: String(now) }], [{ ...alert, body: "a b" }], [{ ...alert, body: "A".repeat(5001) }],
+    ["A".repeat(1e5)], ["{"], ["null"]]), [204, 204, ...Array(10).fill(400)]);
+  check("push server: only the app's sites are served, and beacons that name no site", await codes([
+    [alert, "https://example.org"], [alert, "null"], [alert, "https://example.net"], [null, "https://example.net", "/key", "GET"], [null, "null", "/key", "GET"]]), [204, 204, 403, 403, 403]);
+  check("push server: the private key has no address", await codes([[null, site, "/keys", "GET"], [alert, site, "/keys"]]), [404, 404]);
+  withinLimit = false;
+  check("push server: the rate limit", await codes([[alert], [null, site, "/key", "GET"]]), [429, 429]);
+  withinLimit = true;
+  check("push server: every device has its own alarm", [object(apple).alarm, object(google).alarm], [now + 60000, now + 30000]);
   await call("POST", "/cancel", { endpoint: google });
-  check("push server: a cancelled alert is dropped", [[...store.keys()].filter((k) => k.startsWith("job:")), alarm], [[`job:${apple}`], now + 60000]);
-  await storage.put(`job:${apple}`, { endpoint: apple, at: Date.now() - 1, body: "AQID" });
+  check("push server: a cancelled alert is dropped, others stay", [object(google).store.size, object(google).alarm, object(apple).store.has("job")], [0, null, true]);
   const sent = [];
   const realFetch = window.fetch;
   window.fetch = async (url, init) => { sent.push({ url, init }); return new Response(null, { status: 201 }); };
   try {
-    await scheduler.alarm();
+    for (const name of [apple, apple, google, "main"]) await object(name).scheduler.alarm();
   } finally {
     window.fetch = realFetch;
   }
-  check("push server: a due alert is sent once and removed", [sent.length, sent[0]?.url, [...sent[0]?.init.body ?? []], store.has(`job:${apple}`), alarm],
-    [1, apple, [1, 2, 3], false, null]);
+  check("push server: a due alert is sent once and removed, and the key is kept", [sent.length, sent[0]?.url, [...sent[0]?.init.body ?? []], object(apple).store.size, object("main").store.has("vapid")],
+    [1, apple, [1, 2, 3], 0, true]);
   const [, token, k] = sent[0]?.init.headers.Authorization.match(/^vapid t=([^,]+), k=(.+)$/) ?? [];
   const [head, claims, signature] = token.split(".");
   const verifier = await crypto.subtle.importKey("raw", fromBase64(k), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);

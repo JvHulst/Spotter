@@ -16,6 +16,10 @@ The optional Sync keeps an encrypted copy in a private GitHub repository of your
 
 The app is plain HTML, CSS and JavaScript modules without a build step. To run it, run `python -m http.server 8765` in the folder that contains the repository folder and open `http://127.0.0.1:8765/<repository folder>/`. The tests run at `tests/progression.html` on the same server. Change the `CACHE` name in `sw.js` with every push to `main`, so installed copies fetch the new files.
 
-Rest-timer notifications come from a Cloudflare Worker in `push/`, which `python push/deploy.py` deploys.
+Rest-timer notifications come from a Cloudflare Worker in `push/`, which `python push/deploy.py` deploys. It serves only the app on the GitHub Pages site of the repository's owner. A fork therefore needs its own Worker, which a free Cloudflare account can run: follow the instructions at the top of `push/deploy.py`, then turn the alerts off and on once on each device.
 
 The exercise instructions and photos come from the public-domain [free-exercise-db](https://github.com/yuhonas/free-exercise-db). `python tools/build_cues.py` rebuilds them into `data/cues.json` and `img/ex/`.
+
+## License
+
+The code is available under the [MIT license](LICENSE). The license does not cover the recordings in `sounds/`.
