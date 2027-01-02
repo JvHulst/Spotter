@@ -1,10 +1,10 @@
 // Service worker: keeps the app usable offline. Files are served from the cache and refreshed
 // from the network in the background, so a new version is picked up on the next launch.
 
-const CACHE = "spotter-v35";
+const CACHE = "spotter-v36";
 const SHELL = [
   "./", "index.html", "manifest.webmanifest", "css/app.css",
-  "js/app.js", "js/carry.js", "js/charts.js", "js/db.js", "js/history.js", "js/library.js", "js/program.js", "js/progression.js",
+  "js/app.js", "js/carry.js", "js/charts.js", "js/db.js", "js/gestures.js", "js/history.js", "js/library.js", "js/morph.js", "js/motion.js", "js/program.js", "js/progression.js",
   "js/push.js", "js/reorder.js", "js/rest.js", "js/confetti.js", "js/explosion.js", "js/sounds.js", "js/state.js", "js/strong.js", "js/sync.js", "js/ui.js", "js/workout.js",
   "js/views/editor.js", "js/views/library-view.js", "js/views/log.js", "js/views/muscles.js", "js/views/progress.js", "js/views/settings.js",
   "js/views/sheet.js", "js/views/star.js", "js/views/today.js", "js/views/training.js", "js/views/workout-view.js",
@@ -12,7 +12,8 @@ const SHELL = [
 ];
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // Past the browser's own cache, so that all files are of the same version.
+  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((url) => new Request(url, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (event) => {

@@ -4,6 +4,8 @@
 // class "dragging": it is lifted out of the list and follows the pointer, while a gap of its size
 // shows where it will land. A drop reports the old and new index among the items.
 
+import { EASE, still } from "./motion.js";
+
 const EDGE = 80;
 const SPEED = 14;
 
@@ -80,15 +82,22 @@ export function beginReorder(event, grip, onDrop) {
   item.classList.add("dragging");
   Object.assign(item.style, { position: "fixed", left: `${r.left}px`, top: `${y - offset}px`, width: `${r.width}px`, margin: "0" });
 
-  // The gap goes before the first other item whose middle lies below the pointer, else after the last.
+  // The gap goes before the first other item whose middle lies below the pointer, else after the last,
+  // and the items it passes slide into the space it left. Their places are read from the layout, which
+  // these slides do not change.
+  const topOf = (x) => x.offsetTop + (x.offsetParent?.getBoundingClientRect().top ?? 0);
   const place = () => {
     const others = items().filter((x) => x !== item);
-    const before = others.find((x) => y < x.getBoundingClientRect().top + x.offsetHeight / 2);
-    if (before) {
-      if (gap.nextElementSibling !== before) box.insertBefore(gap, before);
-    } else if (others.length && others.at(-1).nextElementSibling !== gap) {
-      others.at(-1).after(gap);
-    }
+    const before = others.find((x) => y < topOf(x) + x.offsetHeight / 2);
+    if (!others.length || (before ? gap.nextElementSibling === before : others.at(-1).nextElementSibling === gap)) return;
+    const tops = others.map(topOf);
+    if (before) box.insertBefore(gap, before);
+    else others.at(-1).after(gap);
+    if (still()) return;
+    others.forEach((x, i) => {
+      const moved = tops[i] - topOf(x);
+      if (moved) x.animate([{ transform: `translateY(${moved}px)` }, { transform: "none" }], { duration: 200, easing: EASE });
+    });
   };
   const frame = () => {
     if (!live) return;
@@ -104,11 +113,16 @@ export function beginReorder(event, grip, onDrop) {
     window.removeEventListener("pointermove", move);
     window.removeEventListener("pointerup", end);
     window.removeEventListener("pointercancel", end);
+    const dropped = item.getBoundingClientRect().top;
     for (const key of ["position", "left", "top", "width", "margin"]) item.style.removeProperty(key);
     item.classList.remove("dragging");
     if (e.type === "pointercancel") gap.remove();
     else gap.replaceWith(item);
     box.classList.remove("reordering");
+    // The items unfold again; the dropped one stays where it was let go and settles.
+    window.scrollBy(0, item.getBoundingClientRect().top - dropped);
+    const off = dropped - item.getBoundingClientRect().top;
+    if (!still()) item.animate([{ transform: `translateY(${off}px) scale(1.03)` }, { transform: "none" }], { duration: 260, easing: EASE });
     if (e.type !== "pointercancel") onDrop(from, items().indexOf(item));
   };
   window.addEventListener("pointermove", move);

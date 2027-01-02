@@ -6,10 +6,12 @@ const DURATION_MS = 3200;
 
 export function confetti(count = 150) {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  const canvas = Object.assign(document.createElement("canvas"), { width: innerWidth, height: innerHeight });
-  Object.assign(canvas.style, { position: "fixed", inset: 0, zIndex: 200, pointerEvents: "none" });
+  // One canvas pixel per pixel of the screen, so the pieces have sharp edges.
+  const canvas = Object.assign(document.createElement("canvas"), { width: innerWidth * devicePixelRatio, height: innerHeight * devicePixelRatio });
+  Object.assign(canvas.style, { position: "fixed", inset: 0, width: "100%", height: "100%", zIndex: 200, pointerEvents: "none" });
   document.body.append(canvas);
   const ctx = canvas.getContext("2d");
+  ctx.scale(devicePixelRatio, devicePixelRatio);
   const pieces = Array.from({ length: count }, () => ({
     x: innerWidth / 2, y: innerHeight * 0.35, vx: (Math.random() - 0.5) * 16, vy: -Math.random() * 14 - 4,
     size: 5 + Math.random() * 6, color: COLORS[Math.floor(Math.random() * COLORS.length)],

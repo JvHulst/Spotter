@@ -1,6 +1,8 @@
 // Rendering helpers shared by the views. Views return HTML strings; user input reaches the
 // handlers registered in `actions` through data-action (clicks), data-change and data-input.
 
+import { leave } from "./motion.js";
+
 export const actions = {};
 
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -113,7 +115,7 @@ export function ask(message, { ok = "OK", danger = false, text = null } = {}) {
       if (!button && event.target !== bg) return;
       event.stopPropagation();
       const yes = button?.dataset.answer === "1";
-      bg.remove();
+      leave(bg);
       resolve(text == null ? yes : yes ? bg.querySelector("textarea").value : null);
     });
     overlay(bg);
@@ -183,7 +185,7 @@ export function choose(title, options) {
       const button = event.target.closest("[data-key]");
       if (!button && event.target !== bg) return;
       event.stopPropagation();
-      bg.remove();
+      leave(bg);
       resolve(button?.dataset.key || null);
     });
     overlay(bg);
@@ -200,11 +202,12 @@ export function dropdown(anchor, sections) {
     const box = (anchor.closest(".ex-card, .card") ?? anchor).getBoundingClientRect();
     const top = anchor.getBoundingClientRect().bottom + 6;
     const below = innerHeight - top - 16;
-    const place = below >= 260 ? `top:${top}px;max-height:${below}px` : `bottom:${innerHeight - anchor.getBoundingClientRect().top + 6}px;max-height:${anchor.getBoundingClientRect().top - 70}px`;
+    const up = below < 260;
+    const place = !up ? `top:${top}px;max-height:${below}px` : `bottom:${innerHeight - anchor.getBoundingClientRect().top + 6}px;max-height:${anchor.getBoundingClientRect().top - 70}px`;
     const bg = document.createElement("div");
     bg.className = "dropdown-bg";
     bg.innerHTML = `
-      <div class="dropdown" role="listbox" style="left:${box.left}px;width:${box.width}px;${place}">
+      <div class="dropdown ${up ? "up" : ""}" role="listbox" style="left:${box.left}px;width:${box.width}px;${place}">
         ${sections.map(([title, items]) => `
           <div class="eyebrow">${esc(title)}</div>
           ${items.map((o) => `<button data-key="${esc(o.key)}" class="${o.accent ? "accent" : ""}">
@@ -214,16 +217,35 @@ export function dropdown(anchor, sections) {
       const button = event.target.closest("[data-key]");
       if (!button && event.target !== bg) return;
       event.stopPropagation();
-      bg.remove();
+      leave(bg);
       resolve(button?.dataset.key || null);
     });
     overlay(bg);
   });
 }
 
-export function toast(message) {
-  document.querySelector(".toast")?.remove();
-  const el = Object.assign(document.createElement("div"), { className: "toast", textContent: message });
+let undo = null;       // what the Undo button of the message on the screen does
+let toastTimer = 0;
+
+/** Show a short message. With onUndo it has an Undo button, which works until the next change. */
+export function toast(message, onUndo = null) {
+  dropUndo();
+  document.querySelectorAll(".toast:not(.leaving)").forEach(leave);
+  const el = Object.assign(document.createElement("div"), { className: "toast", role: "status", textContent: message });
+  if (onUndo) el.insertAdjacentHTML("beforeend", `<button data-action="undo">Undo</button>`);
+  undo = onUndo && { run: onUndo, el };
   overlay(el);
-  setTimeout(() => el.remove(), 2600);
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (undo?.el === el ? dropUndo() : leave(el)), onUndo ? 6000 : 2600);
 }
+
+/** Take the message with an Undo button away. */
+export function dropUndo() {
+  if (undo) leave(undo.el);
+  undo = null;
+}
+actions.undo = () => {
+  const run = undo?.run;
+  dropUndo();
+  return run?.();
+};

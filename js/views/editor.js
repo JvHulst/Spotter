@@ -11,7 +11,7 @@
 // `question`, removing an exercise asks for confirmation first.
 
 import { exercise } from "../state.js";
-import { actions, ask, esc, icon, plural } from "../ui.js";
+import { actions, ask, esc, icon, plural, toast } from "../ui.js";
 import { moveLinked, removeLinked } from "../reorder.js";
 import { openSheet, openSwap, closeSheet } from "./sheet.js";
 import { starMark } from "./star.js";
@@ -32,7 +32,7 @@ export function editor(d) {
 }
 
 const card = (x, i) => `
-  <section class="ex-card ${x.superset || doc.list[i - 1]?.superset ? "superset" : ""}">
+  <section data-key="ex-${esc(x.ex)}" class="ex-card ${x.superset || doc.list[i - 1]?.superset ? "superset" : ""}">
     <div class="ex-head ed-head">
       <div class="row">
         <button class="grip" data-drag=".ex-card" data-drag-action="ed-move" aria-label="Drag to reorder">${icon.grip}</button>
@@ -58,7 +58,10 @@ actions["ed-name"] = (_, el) => doc.edit((item) => { item.name = el.value.trim()
 actions["ed-sets"] = ({ i, d }) => doc.edit((item, list) => doc.step(list[+i], +d));
 actions["ed-move"] = ({ from, to }) => doc.edit((item, list) => moveLinked(list, +from, +to));
 actions["ed-remove"] = async ({ i }) => {
-  if (!doc.question || (await ask(doc.question, { ok: "Remove", danger: true }))) return doc.edit((item, list) => removeLinked(list, +i));
+  if (doc.question && !(await ask(doc.question, { ok: "Remove", danger: true }))) return;
+  const { edit } = doc, before = structuredClone(doc.list);
+  await edit((item, list) => removeLinked(list, +i));
+  toast(`${exercise(before[+i].ex)?.name ?? "Exercise"} removed`, () => edit((item, list) => { list.splice(0, list.length, ...before); }));
 };
 actions["ed-swap"] = ({ i }) => openSwap(doc.list[+i].ex, inList(), (ex) => doc.edit((item) => doc.replace(item, +i, ex)));
 actions["ed-add"] = () => openSheet({

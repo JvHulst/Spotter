@@ -29,7 +29,7 @@ export function closeSheet() {
 export function sheetHtml() {
   if (!current) return "";
   return `
-    <div class="sheet-bg" data-action="sheet-close" data-self="1">
+    <div class="sheet-bg" data-action="sheet-close" data-self="1" data-leave>
       <div class="sheet picker">
         <div class="sheet-head">
           <div class="grabber"></div>

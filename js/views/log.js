@@ -30,7 +30,7 @@ export function historyView() {
     const date = new Date(s.start);
     const m = fmtDate(date, { month: "long", year: "numeric" });
     if (m !== month) {
-      parts.push(`<div class="eyebrow section-title">${esc(m)}</div>`);
+      parts.push(`<div class="eyebrow section-title month">${esc(m)}</div>`);
       month = m;
     }
     const sets = s.exercises.flatMap((e) => working(e.sets));
@@ -53,7 +53,7 @@ export function historyView() {
         ${lines}
       </a>`);
   }
-  const more = state.sessions.length > shown.length ? `<button class="btn block" data-action="more-history">Show more</button>` : "";
+  const more = state.sessions.length > shown.length ? `<button class="btn block" data-action="more-history" data-auto>Show more</button>` : "";
   return { title: "History", tab: "log", body: parts.join("") + more };
 }
 
@@ -64,7 +64,7 @@ export function summaryView(id) {
   const work = s.exercises.flatMap((e) => working(e.sets));
   const prs = state.records.get(id) ?? [];
   const unit = (r) => `${Math.round(r.value).toLocaleString()} kg`;
-  const lines = prs.map((r) => `<div class="plan-row"><span>${esc(exercise(r.ex)?.name ?? r.ex)}</span><b class="num pr-val">${RECORD_LABEL[r.kind]} ${unit(r)}</b></div>`).join("");
+  const lines = prs.map((r, i) => `<div class="plan-row in-turn" style="--i:${i}"><span>${esc(exercise(r.ex)?.name ?? r.ex)}</span><b class="num pr-val">${RECORD_LABEL[r.kind]} ${unit(r)}</b></div>`).join("");
   return {
     title: "Workout done",
     body: `
@@ -73,9 +73,9 @@ export function summaryView(id) {
         <p>You completed your ${ordinal(state.sessions.findIndex((x) => x.id === id) + 1)} workout.</p>
       </div>
       <div class="stats">
-        <div class="stat"><b class="num">${s.durationMin ?? "–"}</b><span>minutes</span></div>
-        <div class="stat"><b class="num">${setCount(work)}</b><span>working sets</span></div>
-        <div class="stat"><b class="num">${Math.round(volumeOf(work)).toLocaleString()}</b><span>kg volume</span></div>
+        <div class="stat"><b class="num" data-count="${s.durationMin ?? 0}">${s.durationMin ?? "–"}</b><span>minutes</span></div>
+        <div class="stat"><b class="num" data-count="${setCount(work)}">${setCount(work)}</b><span>working sets</span></div>
+        <div class="stat"><b class="num" data-count="${Math.round(volumeOf(work))}">${Math.round(volumeOf(work)).toLocaleString()}</b><span>kg volume</span></div>
       </div>
       ${prs.length ? `<section class="card"><div class="eyebrow">${plural(prs.length, "personal record")}</div>${lines}</section>` : ""}
       <a class="btn block primary" href="#today">Done</a>
@@ -207,7 +207,11 @@ actions["s-type"] = async ({ e, s: i }) => {
     else if (pick !== "work") target.type = pick;
   });
 };
-actions["s-del-set"] = ({ e, s: i }) => edit((s) => { s.exercises[+e].sets.splice(+i, 1); });
+actions["s-del-set"] = async ({ e, s: i }) => {
+  const before = structuredClone(editedSession().exercises);
+  await edit((s) => { s.exercises[+e].sets.splice(+i, 1); });
+  toast("Set deleted", () => edit((s) => { s.exercises = before; }));
+};
 actions["delete-session"] = async ({ id }) => {
   if (!(await ask("Delete this workout?", { ok: "Delete", danger: true }))) return;
   await deleteSession(id);

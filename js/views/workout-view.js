@@ -3,7 +3,7 @@
 //
 // A set row shows its type (W, a number, D or M; tapping it opens a picker of the types), its
 // weight and reps as fields to type in, its RIR (tapping it opens a picker of 0 to 4+), and a
-// check mark that logs or undoes the set. Swiping a row to the left reveals Delete. Nothing in a
+// check mark that logs or undoes the set. Swiping a row to the left deletes it. Nothing in a
 // card expands or collapses while you train, so rows stay where they are. Tapping the exercise's
 // name drops down its alternatives; everything else about an exercise sits in its ⋯ menu.
 //
@@ -16,12 +16,13 @@ import { beatsE1rm, muscleStats, muscleShares } from "../history.js";
 import { MUSCLES } from "../library.js";
 import { WEEKLY_SETS_GUIDE } from "./muscles.js";
 import { logSet, undoSet, editSet, setEdited, setType, setWarmups, addSet, removeSet, removeExercise, swapExercise, addExercise, toggleSuperset,
-  moveExercise, saveAsTemplate, updateTemplate, finishWorkout, discardWorkout, localIso, adaptive } from "../workout.js";
+  moveExercise, saveAsTemplate, updateTemplate, finishWorkout, discardWorkout, remember, localIso, adaptive } from "../workout.js";
 import { isUntouched } from "../carry.js";
 import { actions, ask, cap, choose, dropdown, esc, fmtKg, ago, since, setsText, icon, toast, linkButton } from "../ui.js";
 import { openSheet, closeSheet } from "./sheet.js";
 import { confetti } from "../confetti.js";
 import { explode } from "../explosion.js";
+import { still } from "../motion.js";
 import { starMark } from "./star.js";
 
 const today = () => localIso(new Date()).slice(0, 10);
@@ -53,7 +54,8 @@ export function workoutView() {
     </div>`;
   return {
     title: a.name, mainClass: "workout", body,
-    right: `<span class="small muted num" id="elapsed"></span><a class="btn small" href="#today" aria-label="Minimize workout">Minimize</a><button class="btn small primary" data-action="finish">Finish</button>`,
+    left: `<a class="icon-btn minimize" href="#today" aria-label="Minimize workout">${icon.down}</a>`,
+    right: `<span class="small muted num" id="elapsed"></span><button class="btn small primary" data-action="finish">Finish</button>`,
   };
 }
 
@@ -79,12 +81,12 @@ function card(entry, e) {
         <button class="set-type" data-action="set-type" data-e="${e}" data-s="${s}" aria-label="Change set type">${LABEL[type] ?? ++n}</button>
         ${field("kg", set.kg == null ? null : fmtKg(set.kg), "Weight in kg")}<span class="times">×</span>${field("reps", set.reps, "Reps")}
         ${type ? "<span></span>" : `<button class="rir-btn" data-action="rir-step" data-e="${e}" data-s="${s}">RIR ${set.rir ?? "–"}${set.rir === 4 ? "+" : ""}</button>`}
-        <button class="tick" data-action="tick" data-e="${e}" data-s="${s}" aria-label="${set.done ? "Undo set" : "Log set"}">${set.done ? icon.check : ""}</button>
+        <label class="tick"><input type="checkbox" switch data-action="tick" data-e="${e}" data-s="${s}" aria-label="Set done" ${set.done ? "checked" : ""}>${icon.check}</label>
         <button class="swipe-del" data-action="remove-set" data-e="${e}" data-s="${s}">Delete</button>
       </div>`;
   }).join("");
   return `
-    <section class="ex-card ${entry.superset || state.active.exercises[e - 1]?.superset ? "superset" : ""}">
+    <section data-key="ex-${esc(entry.ex)}" class="ex-card ${entry.superset || state.active.exercises[e - 1]?.superset ? "superset" : ""}">
       <div class="ex-head">
         <div class="row" style="gap:8px">
           <button class="grip" data-drag=".ex-card" data-drag-action="move-ex" aria-label="Drag to reorder">${icon.grip}</button>
@@ -172,20 +174,35 @@ function showValues(e) {
   });
 }
 
-// The check mark logs a set with the values shown, and a second tap undoes it. A set still
+// The check mark is a switch, which makes an iPhone tick when it is tapped. It logs a set with the values shown, and a second tap undoes it. A set still
 // without a weight puts the cursor in its weight field instead. A set with a new best estimated
 // one-rep max explodes.
 actions.tick = (d, el) => {
   const set = setAt(d);
   if (set.done) return undoSet(+d.e, +d.s);
   if (set.kg == null) {
+    el.checked = false;
     input(d.e, d.s, "kg")?.focus();
     return "keep";
   }
   const { ex, sets } = state.active.exercises[+d.e];
   if (beatsE1rm(set, sets.filter((s) => s.done), state.index.get(ex), exercise(ex), bodyweight())) explode(el);
+  requestAnimationFrame(() => requestAnimationFrame(() => showNext(+d.e)));
   return logSet(+d.e, +d.s);
 };
+
+/** Scroll to the next set when it is out of view: to its row, or to its card when the workout moves on
+ *  from exercise e to another one. */
+function showNext(e) {
+  const row = document.querySelector(".set.next");
+  if (!row) return;
+  const head = document.querySelector("header.top").offsetHeight, { focus } = state.active;
+  const bottom = document.getElementById("timer")?.getBoundingClientRect().top ?? innerHeight;
+  const box = row.getBoundingClientRect();
+  if (box.top >= head && box.bottom <= bottom) return;
+  const top = focus.e === e ? box.top - (head + bottom) / 2 : row.closest(".ex-card").getBoundingClientRect().top - head - 8;
+  window.scrollBy({ top, behavior: still() ? "auto" : "smooth" });
+}
 actions["set-type"] = async (d) => {
   const entry = state.active.exercises[+d.e];
   const current = typeOf(setAt(d)) || "work";
@@ -210,7 +227,11 @@ actions["rir-step"] = async (d) => {
   set.rir = +pick;
   return saved(d);
 };
-actions["remove-set"] = ({ e, s }) => removeSet(+e, +s);
+actions["remove-set"] = async ({ e, s }) => {
+  const undo = remember();
+  await removeSet(+e, +s);
+  toast("Set deleted", undo);
+};
 actions["add-set"] = ({ e }) => addSet(+e);
 actions.superset = ({ e }) => toggleSuperset(+e);
 actions["bw-today"] = (_, el) => {
@@ -270,7 +291,11 @@ actions["ex-menu"] = async ({ e }) => {
     entry.note = note.trim();
     return saveActive();
   }
-  if (pick === "remove" && await ask("Remove this exercise from today's workout?", { ok: "Remove", danger: true })) return removeExercise(+e);
+  if (pick === "remove") {
+    const undo = remember();
+    await removeExercise(+e);
+    toast(`${exercise(entry.ex).name} removed`, undo);
+  }
 };
 actions.alt = ({ e, id }) => swapTo(+e, id);
 /** Back to the exercise a rotation replaced, which then stays for the weeks that Keep gives. */
@@ -321,7 +346,7 @@ actions.finish = async () => {
     return;
   }
   location.hash = `#done-${session.id}`;
-  confetti();
+  setTimeout(confetti, 350);   // once the page has come in
 };
 actions.discard = async () => {
   if (!(await ask("Discard this workout? Logged sets are lost.", { ok: "Discard", danger: true }))) return;

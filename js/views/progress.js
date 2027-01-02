@@ -233,9 +233,14 @@ actions.phase = ({ p }) => {
   state.program.phases = [...(state.program.phases ?? []).filter((x) => x.date !== today), { date: today, phase: p }];
   return saveProgram();
 };
-actions["phase-del"] = ({ date }) => {
-  state.program.phases = (state.program.phases ?? []).filter((x) => x.date !== date);
-  return saveProgram();
+actions["phase-del"] = async ({ date }) => {
+  const before = state.program.phases ?? [];
+  state.program.phases = before.filter((x) => x.date !== date);
+  await saveProgram();
+  toast("Phase deleted", () => {
+    state.program.phases = before;
+    return saveProgram();
+  });
 };
 actions["weigh-add"] = () => {
   const date = document.getElementById("weigh-date").value;
@@ -246,7 +251,11 @@ actions["weigh-add"] = () => {
   }
   return setWeight(date, Math.round(kg * 10) / 10);
 };
-actions["weigh-del"] = ({ date }) => setWeight(date, null);
+actions["weigh-del"] = async ({ date }) => {
+  const { kg } = state.weights[date];
+  await setWeight(date, null);
+  toast("Weigh-in deleted", () => setWeight(date, kg));
+};
 
 // The first tap on a tile shows its chart, and a tap on the tile that is shown opens the exercise.
 actions["progress-ex"] = ({ id }, el) => {

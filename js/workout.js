@@ -192,6 +192,17 @@ export async function moveExercise(from, to) {
   await saveActive();
 }
 
+/** A function that brings the exercises and the next set back to how they are now. */
+export function remember() {
+  const workout = state.active;
+  const then = structuredClone({ exercises: workout.exercises, focus: workout.focus });
+  return () => {
+    if (state.active !== workout) return;
+    Object.assign(workout, then);
+    return saveActive();
+  };
+}
+
 export function addExercise(id) {
   state.active.exercises.push(entryFor(id, null));
   state.active.focus ??= firstOpen(state.active.exercises.length - 1);

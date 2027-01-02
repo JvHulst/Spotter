@@ -11,6 +11,7 @@ import { actions, ask, esc, fmtClock, fmtKg, plural, toast, ago } from "../ui.js
 import { SOUNDS, DEFAULT_SOUND, playSound, unlock } from "../sounds.js";
 import { trainingRows } from "./training.js";
 import { alertMode, setAlertMode, pushSupported } from "../push.js";
+import { transition } from "../motion.js";
 
 /** Accent colors; orange is the default of the stylesheet (--accent in css/app.css). */
 const ACCENTS = { orange: "#cc420b", red: "#d93d42", blue: "#2f6fe4", green: "#26883f" };
@@ -289,13 +290,13 @@ actions["alert-mode"] = async ({ m }) => {
 
 actions.theme = ({ t }) => {
   state.settings.theme = t;
-  applyAppearance();
+  transition("fade", applyAppearance);
   return saveSettings();
 };
 
 actions.accent = ({ a }) => {
   state.settings.accent = a;
-  applyAppearance();
+  transition("fade", applyAppearance);
   return saveSettings();
 };
 

@@ -69,7 +69,7 @@ export function lineChart(points, { height = 150, unit = "kg", from = null } = {
     <svg class="chart" viewBox="0 0 ${W} ${height}" role="img" aria-label="Line chart, last value ${Math.round(end.value)} ${unit}">
       ${grid}
       <path class="area" d="${area}"/>
-      <path class="line" d="${line}"/>
+      <path class="line" pathLength="1" d="${line}"/>
       <circle class="dot" cx="${x(end.date)}" cy="${y(end.value)}" r="4"/>
       <text class="label" x="${x(end.date) + 8}" y="${y(end.value) + 4}">${compact(end.value)}</text>
       <text class="axis" x="${left}" y="${height - 6}">${fmt(new Date(t0))}</text>
@@ -109,7 +109,7 @@ export function weightChart(points, phases, { height = 160, from = null } = {}) 
   return boxed(`
     <svg class="chart" viewBox="0 0 ${W} ${height}" role="img" aria-label="Bodyweight with trend, last trend ${end.trend.toFixed(1)} kg">
       ${bands}${grid}${dots}
-      <path class="line" d="${line}"/>
+      <path class="line" pathLength="1" d="${line}"/>
       <circle class="dot" cx="${x(end.date)}" cy="${y(end.trend)}" r="4"/>
       <text class="label" x="${x(end.date) + 8}" y="${y(end.trend) + 4}">${end.trend.toFixed(1)}</text>
       <text class="axis" x="${left}" y="${height - 6}">${fmt(new Date(t0))}</text>
@@ -134,7 +134,7 @@ export function barChart(bars, { height = 130, every = 4 } = {}) {
     const x0 = left + i * band + (band - bw) / 2;
     const h = base - y(b.value);
     const r = Math.min(4, h / 2, bw / 2);
-    const shape = h <= 0 ? "" : `<path class="${i === bars.length - 1 ? "bar now" : "bar"}" d="M${x0},${base}V${base - h + r}q0,-${r} ${r},-${r}h${bw - 2 * r}q${r},0 ${r},${r}V${base}Z"/>`;
+    const shape = h <= 0 ? "" : `<path class="${i === bars.length - 1 ? "bar now" : "bar"}" style="--i:${i}" d="M${x0},${base}V${base - h + r}q0,-${r} ${r},-${r}h${bw - 2 * r}q${r},0 ${r},${r}V${base}Z"/>`;
     const label = (bars.length - 1 - i) % every === 0 ? `<text class="axis" x="${x0 + bw / 2}" y="${height - 6}" text-anchor="middle">${esc(b.label)}</text>` : "";
     return `${shape}${label}<rect class="hit" x="${left + i * band}" y="${top}" width="${band}" height="${base - top}" ${marks(b.tip)}/>`;
   }).join("");
@@ -148,7 +148,7 @@ export function sparkline(values, { width = 120, height = 32 } = {}) {
   const x = (i) => 2 + (i / (values.length - 1)) * (width - 6);
   const y = (v) => 3 + (1 - (v - lo) / (hi - lo || 1)) * (height - 6);
   const d = values.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("");
-  return `<svg class="spark" viewBox="0 0 ${width} ${height}" aria-hidden="true"><path class="line" d="${d}"/>
+  return `<svg class="spark" viewBox="0 0 ${width} ${height}" aria-hidden="true"><path class="line" pathLength="1" d="${d}"/>
     <circle class="dot" cx="${x(values.length - 1)}" cy="${y(values.at(-1))}" r="3"/></svg>`;
 }
 
