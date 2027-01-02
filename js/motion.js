@@ -1,6 +1,6 @@
-// Motion shared by the app: changes of page, elements that animate out, numbers that count up, and
-// gestures that follow a finger. The animations themselves are in the stylesheet, which turns them off
-// for people who prefer reduced motion.
+// Motion shared by the app: changes of page, elements that animate out, and gestures that follow a
+// finger. The animations themselves are in the stylesheet, which turns them off for people who prefer
+// reduced motion.
 
 /** The curve of iOS sheets: fast at first, with a long soft landing. */
 export const EASE = "cubic-bezier(0.32, 0.72, 0, 1)";
@@ -48,23 +48,10 @@ export function leave(el) {
 }
 
 /** Animate an element from where it is to a transform, and keep it there. */
-export function glide(el, transform, duration = 320) {
+export function glide(el, transform, duration = 200) {
   const from = getComputedStyle(el).transform;
   el.style.transform = transform;
   return el.animate([{ transform: from }, { transform }], { duration: still() ? 0 : duration, easing: EASE }).finished.catch(() => {});
-}
-
-/** Count a number up from zero to the value it shows. */
-export function countUp(el, duration = 900) {
-  const text = el.textContent, value = Number(el.dataset.count);
-  if (still() || !(value > 0)) return;
-  const start = performance.now();
-  const frame = (now) => {
-    const t = Math.min(1, Math.max(0, (now - start) / duration));
-    el.textContent = t < 1 ? Math.round(value * (1 - (1 - t) ** 4)).toLocaleString() : text;
-    if (t < 1 && el.isConnected) requestAnimationFrame(frame);
-  };
-  requestAnimationFrame(frame);
 }
 
 const SLOP = 4;       // px that a finger moves before the direction of the gesture is clear
@@ -75,6 +62,10 @@ export const FLICK = 0.4;
 
 /** A distance past the end of what can move, which gives way less and less. */
 export const rubber = (d, limit = 60) => limit * (1 - 1 / (d / limit + 1));
+
+// Safari can treat a touchmove listener that is added during a touch as passive, in which case it cannot
+// keep the page from scrolling, unless the page already has one that is not.
+document.addEventListener("touchmove", () => {}, { passive: false });
 
 /**
  * Follow the finger of a touchstart event along one axis, "x" or "y". start(d) runs once the finger has

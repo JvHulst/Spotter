@@ -1,4 +1,4 @@
-// Settings: sync, import and backup, bodyweight, rest timer defaults and theme.
+// Settings: how sets are planned, rest, favorites, bodyweight, appearance, sync, and import and backup.
 
 import { state, saveSettings, saveProgram, saveSessions, addCustomExercises, reindex, cleanSettings, storedSettings, cleanDeleted,
   cleanWeights, storeWeights, bodyweight, hooks, exercise, DEFAULT_SETTINGS } from "../state.js";
@@ -9,7 +9,7 @@ import { parseCsv, csvKind, weighIns, strongSessions } from "../strong.js";
 import { connect, disconnect, sync, syncStatus } from "../sync.js";
 import { actions, ask, esc, fmtClock, fmtKg, plural, toast, ago } from "../ui.js";
 import { SOUNDS, DEFAULT_SOUND, playSound, unlock } from "../sounds.js";
-import { trainingRows } from "./training.js";
+import { trainingRow } from "./training.js";
 import { alertMode, setAlertMode, pushSupported } from "../push.js";
 import { transition } from "../motion.js";
 
@@ -30,18 +30,54 @@ export function settingsView() {
     }
   });
   const s = state.settings;
-  const rest = (key, label) => `
-    <div class="row" style="padding:6px 0">
+  const restRow = (key, label) => `
+    <div class="tv-row">
       <div class="grow">${label}${s[key] !== DEFAULT_SETTINGS[key] ? `<button class="tv-reset" data-action="rest-reset" data-key="${key}">Custom · Reset</button>` : ""}</div>
-      <button class="btn small" data-action="rest-step" data-key="${key}" data-d="-1">−15 s</button>
-      <b class="num" style="min-width:48px;text-align:center">${fmtClock(s[key])}</b>
-      <button class="btn small" data-action="rest-step" data-key="${key}" data-d="1">+15 s</button>
+      <div class="mini-stepper"><button data-action="rest-step" data-key="${key}" data-d="-1" aria-label="Lower">−</button><span class="num">${fmtClock(s[key])}</span><button data-action="rest-step" data-key="${key}" data-d="1" aria-label="Raise">+</button></div>
     </div>`;
+  const categories = Object.keys(s.categories);
   const first = state.sessions[0]?.start.slice(0, 10), last = state.sessions.at(-1)?.start.slice(0, 10);
   const standalone = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
   const theme = s.theme ?? "system";
   const body = `
     ${standalone ? "" : `<section class="card"><b>Install on iPhone</b><p class="small muted" style="margin:4px 0 0">In Safari, tap Share, then Add to Home Screen. The app then opens full screen and works offline.</p></section>`}
+    <section class="card">
+      <div class="eyebrow">Weight and reps</div>
+      <div class="chips" style="flex-wrap:wrap;margin-top:8px">${[["on", "Suggest progress"], ["off", "Repeat last time"]].map(([v, label]) =>
+        `<button class="chip ${s.suggest === (v === "on") ? "on" : ""}" data-action="suggest" data-v="${v}">${label}</button>`).join("")}</div>
+      ${categories.map((c) => `<div class="tv-group"><b>${CATEGORY_LABEL[c]}</b>${["reps", "rir", "warmup"].map((key) => trainingRow("category", c, key)).join("")}</div>`).join("")}
+      <p class="small muted" style="margin:10px 0 0">An exercise's page in the Library can set its own values, also for its rest.</p>
+    </section>
+    <section class="card">
+      <div class="eyebrow" style="margin-bottom:4px">Rest</div>
+      ${restRow("restSquatHinge", "Squats, deadlifts, leg press")}
+      ${categories.map((c) => trainingRow("category", c, "rest", CATEGORY_LABEL[c])).join("")}
+      ${restRow("restSuperset", "Superset")}
+      ${restRow("restWarmup", "Warm-up sets")}
+      <div class="tv-group"><b>Sound when the rest ends</b>
+        <div class="chips" style="flex-wrap:wrap;margin-top:8px">${Object.entries(SOUND_CHOICES).map(([id, label]) =>
+          `<button class="chip ${(s.sound ?? DEFAULT_SOUND) === id ? "on" : ""}" data-action="sound" data-id="${id}">${label}</button>`).join("")}</div>
+        <p class="small muted" style="margin:8px 0 0">Your iPhone mutes this sound in silent mode.</p></div>
+      ${alertCard()}
+    </section>
+    <section class="card">
+      <div class="eyebrow">Favorites</div>
+      <p class="small muted" style="margin:6px 0 10px">Favorites are prioritized in training days. They are never swapped out, and a day starts with one.</p>
+      <div class="chips" style="flex-wrap:wrap">${favorites().filter((id) => exercise(id)).map((id) =>
+        `<a class="chip" href="#exercise-${id}">★ ${esc(exercise(id).name)}</a>`).join("") || `<span class="small muted">No favorites</span>`}</div>
+    </section>
+    <a class="card row" href="#body" style="text-decoration:none;color:inherit">
+      <div class="grow"><div class="eyebrow">Bodyweight</div>
+        <div class="small muted">${state.latestWeight ? `${fmtKg(bodyweight())} kg, weighed ${state.latestWeight.date}` : "No weigh-ins yet"}</div></div>
+      <span class="small link-text">Weigh-ins ›</span>
+    </a>
+    <section class="card">
+      <div class="eyebrow">Appearance</div>
+      <div class="chips" style="margin-top:8px">${["system", "dark", "light"].map((t) =>
+        `<button class="chip ${theme === t ? "on" : ""}" data-action="theme" data-t="${t}" style="text-transform:capitalize">${t}</button>`).join("")}</div>
+      <div class="chips" style="margin-top:8px">${Object.entries(ACCENTS).map(([name, color]) =>
+        `<button class="chip swatch ${s.accent === name ? "on" : ""}" data-action="accent" data-a="${name}" style="--swatch:${color};text-transform:capitalize">${name}</button>`).join("")}</div>
+    </section>
     <section class="card" id="sync-card">${syncCard()}</section>
     <section class="card">
       <div class="eyebrow">Data</div>
@@ -50,52 +86,8 @@ export function settingsView() {
         <input type="file" accept=".csv,text/csv,.json,application/json" multiple hidden data-change="import"></label>
       <p class="small muted">Spotter backups, Strong exports, and weigh-ins as CSV with the columns <code>date</code> and <code>kg</code>.</p>
       <button class="btn block" data-action="export">Export backup</button>
-    </section>
-    <a class="card row" href="#body" style="text-decoration:none;color:inherit">
-      <div class="grow"><div class="eyebrow">Bodyweight</div>
-        <div class="small muted">${state.latestWeight ? `${fmtKg(bodyweight())} kg, weighed ${state.latestWeight.date}` : "No weigh-ins yet"}</div></div>
-      <span class="small link-text">Weigh-ins ›</span>
-    </a>
-    <section class="card">
-      <div class="eyebrow">Favorites</div>
-      <p class="small muted" style="margin:6px 0 10px">Favorites are prioritized in training days. They are never swapped out, and a day starts with one.</p>
-      <div class="chips" style="flex-wrap:wrap">${favorites().filter((id) => exercise(id)).map((id) =>
-        `<a class="chip" href="#exercise-${id}">★ ${esc(exercise(id).name)}</a>`).join("") || `<span class="small muted">No favorites</span>`}</div>
-    </section>
-    <section class="card">
-      <div class="eyebrow">Weight and reps</div>
-      <div class="chips" style="flex-wrap:wrap;margin-top:8px">${[["on", "Suggest progress"], ["off", "Repeat last time"]].map(([v, label]) =>
-        `<button class="chip ${s.suggest === (v === "on") ? "on" : ""}" data-action="suggest" data-v="${v}">${label}</button>`).join("")}</div>
-    </section>
-    <section class="card">
-      <div class="eyebrow">Training per category</div>
-      <p class="small muted" style="margin:6px 0 2px">An exercise's page in the Library can set its own values.</p>
-      ${Object.keys(s.categories).map((c) => `<div class="tv-group"><b>${CATEGORY_LABEL[c]}</b>${trainingRows("category", c)}</div>`).join("")}
-      <div class="tv-group"><b>Squats, deadlifts and leg press</b>
-        <div class="tv-row">
-          <div class="grow">Rest${s.restSquatHinge !== DEFAULT_SETTINGS.restSquatHinge ? `<button class="tv-reset" data-action="rest-reset" data-key="restSquatHinge">Custom · Reset</button>` : ""}</div>
-          <div class="mini-stepper"><button data-action="rest-step" data-key="restSquatHinge" data-d="-1" aria-label="Lower">−</button><span class="num">${fmtClock(s.restSquatHinge)}</span><button data-action="rest-step" data-key="restSquatHinge" data-d="1" aria-label="Raise">+</button></div>
-        </div>
-        <p class="small muted" style="margin:2px 0 0">This rest replaces the category's rest for these lifts, unless an exercise sets its own.</p>
-      </div>
-    </section>
-    <section class="card">
-      <div class="eyebrow">Rest timer</div>
-      ${rest("restSuperset", "Superset")}${rest("restWarmup", "Between warm-up sets")}
-      <div class="small muted" style="margin:10px 0 6px">Sound when the rest ends</div>
-      <div class="chips" style="flex-wrap:wrap">${Object.entries(SOUND_CHOICES).map(([id, label]) =>
-        `<button class="chip ${(s.sound ?? DEFAULT_SOUND) === id ? "on" : ""}" data-action="sound" data-id="${id}">${label}</button>`).join("")}</div>
-      <p class="small muted" style="margin:8px 0 0">Your iPhone mutes this sound in silent mode.</p>
-      ${alertCard()}
-    </section>
-    <section class="card">
-      <div class="eyebrow">Appearance</div>
-      <div class="chips" style="margin-top:8px">${["system", "dark", "light"].map((t) =>
-        `<button class="chip ${theme === t ? "on" : ""}" data-action="theme" data-t="${t}" style="text-transform:capitalize">${t}</button>`).join("")}</div>
-      <div class="chips" style="margin-top:8px">${Object.entries(ACCENTS).map(([name, color]) =>
-        `<button class="chip swatch ${s.accent === name ? "on" : ""}" data-action="accent" data-a="${name}" style="--swatch:${color};text-transform:capitalize">${name}</button>`).join("")}</div>
-    </section>
-    <button class="btn block danger" data-action="wipe">Delete all data on this device</button>`;
+      <button class="btn block danger" style="margin-top:8px" data-action="wipe">Delete all data on this device</button>
+    </section>`;
   return { title: "Settings", back: "#today", body };
 }
 
@@ -108,10 +100,10 @@ function alertCard() {
     push: pushSupported() ? "A notification tells you when the rest is over." : "Notifications need Spotter on the home screen.",
   };
   return `
-    <div class="small muted" style="margin:14px 0 6px">When Spotter is in the background (this device)</div>
-    <div class="chips" style="flex-wrap:wrap">${Object.entries(modes).map(([m, label]) =>
+    <div class="tv-group"><b>When Spotter is in the background</b>
+    <div class="chips" style="flex-wrap:wrap;margin-top:8px">${Object.entries(modes).map(([m, label]) =>
       `<button class="chip ${mode === m ? "on" : ""}" data-action="alert-mode" data-m="${m}" ${m === "push" && !pushSupported() ? "disabled" : ""}>${label}</button>`).join("")}</div>
-    <p class="small muted" style="margin:8px 0 0">${help[mode]}</p>`;
+    <p class="small muted" style="margin:8px 0 0">${help[mode]} This choice is for this device.</p></div>`;
 }
 
 function syncCard() {

@@ -68,8 +68,8 @@ export async function collapse(row) {
   row.classList.remove("swiped");
   row.style.setProperty("--x", `${-row.offsetWidth}px`);
   row.style.pointerEvents = "none";
-  await glide(row, "none", 160);
-  const closing = { duration: 200, easing: "ease-out", fill: "forwards" };
+  await glide(row, "none", 110);
+  const closing = { duration: 130, easing: "ease-out", fill: "forwards" };
   const hidden = { height: "0px", minHeight: "0px", paddingTop: "0px", paddingBottom: "0px", borderTopWidth: "0px" };
   if (!still()) await row.animate([{ height: `${height}px`, minHeight: "0px" }, hidden], closing).finished.catch(() => {});
   row.dataset.key = "gone";

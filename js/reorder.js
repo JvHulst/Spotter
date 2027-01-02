@@ -96,7 +96,7 @@ export function beginReorder(event, grip, onDrop) {
     if (still()) return;
     others.forEach((x, i) => {
       const moved = tops[i] - topOf(x);
-      if (moved) x.animate([{ transform: `translateY(${moved}px)` }, { transform: "none" }], { duration: 200, easing: EASE });
+      if (moved) x.animate([{ transform: `translateY(${moved}px)` }, { transform: "none" }], { duration: 130, easing: EASE });
     });
   };
   const frame = () => {
@@ -122,7 +122,7 @@ export function beginReorder(event, grip, onDrop) {
     // The items unfold again; the dropped one stays where it was let go and settles.
     window.scrollBy(0, item.getBoundingClientRect().top - dropped);
     const off = dropped - item.getBoundingClientRect().top;
-    if (!still()) item.animate([{ transform: `translateY(${off}px) scale(1.03)` }, { transform: "none" }], { duration: 260, easing: EASE });
+    if (!still()) item.animate([{ transform: `translateY(${off}px) scale(1.03)` }, { transform: "none" }], { duration: 150, easing: EASE });
     if (e.type !== "pointercancel") onDrop(from, items().indexOf(item));
   };
   window.addEventListener("pointermove", move);

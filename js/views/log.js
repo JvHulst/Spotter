@@ -64,7 +64,7 @@ export function summaryView(id) {
   const work = s.exercises.flatMap((e) => working(e.sets));
   const prs = state.records.get(id) ?? [];
   const unit = (r) => `${Math.round(r.value).toLocaleString()} kg`;
-  const lines = prs.map((r, i) => `<div class="plan-row in-turn" style="--i:${i}"><span>${esc(exercise(r.ex)?.name ?? r.ex)}</span><b class="num pr-val">${RECORD_LABEL[r.kind]} ${unit(r)}</b></div>`).join("");
+  const lines = prs.map((r) => `<div class="plan-row"><span>${esc(exercise(r.ex)?.name ?? r.ex)}</span><b class="num pr-val">${RECORD_LABEL[r.kind]} ${unit(r)}</b></div>`).join("");
   return {
     title: "Workout done",
     body: `
@@ -73,9 +73,9 @@ export function summaryView(id) {
         <p>You completed your ${ordinal(state.sessions.findIndex((x) => x.id === id) + 1)} workout.</p>
       </div>
       <div class="stats">
-        <div class="stat"><b class="num" data-count="${s.durationMin ?? 0}">${s.durationMin ?? "–"}</b><span>minutes</span></div>
-        <div class="stat"><b class="num" data-count="${setCount(work)}">${setCount(work)}</b><span>working sets</span></div>
-        <div class="stat"><b class="num" data-count="${Math.round(volumeOf(work))}">${Math.round(volumeOf(work)).toLocaleString()}</b><span>kg volume</span></div>
+        <div class="stat"><b class="num">${s.durationMin ?? "–"}</b><span>minutes</span></div>
+        <div class="stat"><b class="num">${setCount(work)}</b><span>working sets</span></div>
+        <div class="stat"><b class="num">${Math.round(volumeOf(work)).toLocaleString()}</b><span>kg volume</span></div>
       </div>
       ${prs.length ? `<section class="card"><div class="eyebrow">${plural(prs.length, "personal record")}</div>${lines}</section>` : ""}
       <a class="btn block primary" href="#today">Done</a>

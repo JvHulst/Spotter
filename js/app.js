@@ -15,7 +15,7 @@ import { sheetHtml } from "./views/sheet.js";
 import { needsTap, playSound, startSound } from "./sounds.js";
 import { beginReorder } from "./reorder.js";
 import { morph } from "./morph.js";
-import { transition, glide, follow, countUp, rubber, still, EASE, FLICK } from "./motion.js";
+import { transition, glide, follow, rubber, still, FLICK } from "./motion.js";
 import { closeSwipes, collapse } from "./gestures.js";
 import { loadDevice, restChanged } from "./push.js";
 
@@ -141,11 +141,13 @@ document.addEventListener("pointerdown", (event) => {
   });
 });
 
-// The workout lies over the other pages like a sheet. Pulled down by its header, it moves with the finger
-// as a layer over Today. A flick or a quarter of the screen minimizes it; otherwise it goes back up.
+// The workout lies over the other pages like a sheet. Pulled down by its header, or anywhere while it is
+// scrolled to the top, it moves with the finger as a layer over Today. A flick or a quarter of the screen
+// minimizes it; otherwise it goes back up.
 document.addEventListener("touchstart", (event) => {
-  if (!event.target.closest("#app > header.swipe-down")) return;
-  const y = scrollY, back = trail.at(-1)?.hash === "#today" ? trail.at(-1).y : 0;
+  const on = (selector) => event.target.closest(selector);
+  if (!on("#app > header.swipe-down") && !(on("#app > main.workout") && scrollY <= 0 && !on("[data-drag]"))) return;
+  const y = Math.max(0, scrollY), back = trail.at(-1)?.hash === "#today" ? trail.at(-1).y : 0;
   let parts, layer;
   follow(event, "y", {
     start: (d) => {
@@ -258,20 +260,13 @@ window.addEventListener("hashchange", changePage);
 
 /** The animation between two pages (see transition in motion.js). The workout rises over the page before it
  *  and falls back, a page that opens from another slides in from the right, and Back slides it out again.
- *  A page of the tabs fades in from the side of its tab: 1 for the right and -1 for the left. */
+ *  A page of the tabs is there at once, for which the result is null. */
 function moveOf(from, to, back) {
   const tab = (hash) => TABS.findIndex(([, href]) => href === hash);
   if (to === "#workout") return back ? "back" : "rise";
   if (from === "#workout" && tab(to) >= 0) return "fall";
   if (back) return "back";
-  return tab(to) < 0 ? "push" : tab(from) < 0 || tab(to) < tab(from) ? -1 : 1;
-}
-
-/** Fade the page in from a side. It answers to taps from the start. */
-function fadeIn(side) {
-  if (still()) return;
-  const from = { opacity: 0, transform: `translateX(${side * 16}px)` };
-  for (const el of root.querySelectorAll("main, header.top > h1")) el.animate([from, {}], { duration: 240, easing: EASE });
+  return tab(to) < 0 ? "push" : null;
 }
 
 function changePage() {
@@ -291,12 +286,10 @@ function changePage() {
   const show = () => {
     draw();
     place();
-    root.querySelectorAll("[data-count]").forEach((el) => countUp(el));
   };
-  const move = skip ? 0 : moveOf(from, to, back);
-  if (typeof move === "string") return transition(move, show);
+  const move = skip ? null : moveOf(from, to, back);
+  if (move) return transition(move, show);
   show();
-  if (move) fadeIn(move);
   // Once more after a closing sheet has restored the scroll position.
   if (open.length) requestAnimationFrame(place);
 }

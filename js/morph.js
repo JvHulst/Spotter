@@ -63,7 +63,7 @@ function morphChildren(el, next) {
 }
 
 function morphElement(el, want) {
-  // A chart is drawn anew when its data changes, which plays its animation.
+  // A chart is drawn anew when it differs, with none of its values marked.
   if (el.matches(".chart-box, .spark")) {
     if (!el.isEqualNode(want)) el.replaceWith(want);
     return;

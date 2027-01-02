@@ -222,7 +222,7 @@ function targetsCard(id, e) {
     <section class="card">
       <div class="eyebrow">Training</div>
       <p class="small muted" style="margin:6px 0 2px">Values of ${CATEGORY_LABEL[exerciseCategory(id)]} in <a class="link-text" href="#setup">Settings</a>, unless set here.</p>
-      ${trainingRows("exercise", id)}
+      ${trainingRows(id)}
       <div class="tv-row">
         <div class="grow">Weight step${own ? `<button class="tv-reset" data-action="increment-reset" data-id="${id}">Custom · Reset</button>` : ""}</div>
         <div class="mini-stepper">${step(-1)}<span class="num">${fmtKg(e.increment)} kg</span>${step(1)}</div>
