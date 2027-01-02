@@ -7,7 +7,7 @@ import { starMark } from "./star.js";
 
 let current = null;
 
-/** opts: {title, movement: whose exercises are listed first, exclude: ids, pick(id)} */
+/** opts: {title, suggest: [{id, why}] listed first, movement: whose exercises come next, exclude: ids, pick(id)} */
 export function openSheet(opts) {
   current = { query: "", y: scrollY, ...opts };
 }
@@ -47,11 +47,13 @@ function listHtml() {
   const all = [...state.library.exercises.values()]
     .filter((e) => !current.exclude.includes(e.id) && e.muscle !== "other")
     .sort((a, b) => a.name.localeCompare(b.name));
-  const sections = [];
+  const sections = [], why = new Map();
   if (q) {
     sections.push(["Results", all.filter((e) => e.name.toLowerCase().includes(q) || e.muscle.includes(q))]);
   } else {
-    const { movement } = current;
+    const { movement, suggest = [] } = current;
+    for (const x of suggest) why.set(x.id, x.why);
+    sections.push(["Suggested", suggest.map((x) => state.library.exercises.get(x.id))]);
     const same = all.filter((e) => e.pattern === movement?.pattern);
     if (same.length) sections.push([`Other ${movement.label.toLowerCase()} exercises`, same]);
     for (const muscle of [...new Set(all.map((e) => e.muscle))].sort()) {
@@ -60,15 +62,15 @@ function listHtml() {
   }
   return sections.filter(([, list]) => list.length).map(([title, list]) => `
     <div class="eyebrow section-title">${esc(title)}</div>
-    <div class="list">${list.map(row).join("")}</div>`).join("") || `<div class="empty">No exercises found</div>`;
+    <div class="list">${list.map((e) => row(e, title === "Suggested" ? why.get(e.id) : "")).join("")}</div>`).join("") || `<div class="empty">No exercises found</div>`;
 }
 
-function row(e) {
+function row(e, why) {
   const last = state.index.get(e.id)?.at(-1)?.date;
   return `
     <button data-action="sheet-pick" data-id="${e.id}">
       <div class="grow"><div class="title ellipsis">${starMark(e.id)} ${esc(e.name)}</div>
-        <div class="small muted">${esc(cap(e.muscle))} · ${esc(e.equipment)}${last ? ` · ${ago(last)}` : ""}</div></div>
+        <div class="small muted">${why ? esc(why) : `${esc(cap(e.muscle))} · ${esc(e.equipment)}${last ? ` · ${ago(last)}` : ""}`}</div></div>
     </button>`;
 }
 

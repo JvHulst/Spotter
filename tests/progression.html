@@ -4,7 +4,7 @@
 <pre id="out">running</pre>
 <script type="module">
 import { e1rm, planExercise, nextSetWeight, warmupSets, finisherSets, nextTemplateId } from "../js/progression.js";
-import { indexByExercise, sessionRecords, beatsE1rm, stalled, records, muscleShares, weeklyStats, cleanSession, setCount } from "../js/history.js";
+import { indexByExercise, sessionRecords, beatsE1rm, lostLevel, backOnTop, stalled, records, muscleShares, weeklyStats, cleanSession, setCount } from "../js/history.js";
 import { cleanProgram, trainingValue, warmupFor, builtinDays, dayPlan, template, proposeChange } from "../js/program.js";
 import { state, cleanSettings, storedSettings } from "../js/state.js";
 import { parseCsv, csvKind, weighIns, strongSessions, splitWeighted } from "../js/strong.js";
@@ -79,6 +79,8 @@ check("next set: without RIR keeps weight", next(68, 8, null), 68);
 check("next set: without history may move several steps", next(40, 12, 5, { kg: null, reps: 8 }), 48);
 
 check("finisher: drop set 25% lighter, same reps", finisherSets("drop", 20, 12, db), [{ type: "drop", kg: 12, reps: 12, rir: 0 }]);
+check("finisher: a drop set of an assisted or weighted exercise drops the load with the bodyweight",
+  [finisherSets("drop", 20, 8, { load: "subtract", increment: 5 }, 80)[0].kg, finisherSets("drop", 10, 8, { load: "add", increment: 2.5 }, 80)[0].kg], [35, 0]);
 check("finisher: myo-reps, three mini-sets of a third", finisherSets("myo", 16, 15, db).map((x) => x.reps), [5, 5, 5]);
 check("finisher sets do not steer the plan", brief(planExercise({ ex: db, target, nSets: 2, today, bodyweight: 90,
   history: [{ date: daysAgo(5), sets: [{ kg: 68, reps: 8, rir: 1 }, { kg: 68, reps: 8, rir: 1 }, { kg: 68, reps: 3, rir: 0, type: "myo" }] }] })),
@@ -138,6 +140,16 @@ const volumePrs = sessionRecords([
 ], () => db, 90);
 check("records: one heavier set sets the volume record", volumePrs.get("b").find((r) => r.kind === "volume")?.value, 500);
 check("records: more sets of the same weight set no volume record", volumePrs.has("c"), false);
+
+const climb = (...sessions) => sessions.map(([ago, kg, reps = 5]) => ({ date: daysAgo(ago), sets: [{ kg, reps }] }));
+const comeback = climb([120, 95], [113, 100], [106, 97.5], [30, 80], [23, 90]);
+check("level: the best of the sessions before the break, until it is reached again",
+  [lostLevel(comeback, barbell, 90), lostLevel([...comeback, ...climb([16, 100])], barbell, 90), lostLevel(comeback.slice(0, 3), barbell, 90)],
+  [e1rm(100, 5, 0), null, null]);
+const top = (set, logged = []) => backOnTop({ reps: 5, ...set }, logged, comeback, barbell, 90);
+check("back on top: the first set that reaches the level",
+  [top({ kg: 97.5 }), top({ kg: 100 }), top({ kg: 100 }, [{ kg: 100, reps: 5 }]), top({ kg: 100, warmup: true }), top({ kg: 100, reps: 0 })],
+  [false, true, false, false, false]);
 
 const series = (values) => values.map((e1rm, i) => ({ date: daysAgo(7 * (values.length - i)), e1rm }));
 check("stall: no new best in four sessions", stalled(series([100, 102, 104, 105, 104, 105, 103, 104])), true);

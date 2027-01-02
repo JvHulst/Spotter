@@ -2,8 +2,8 @@
 // session, which can also be edited (see editor.js).
 
 import { state, exercise, bodyweight, saveSessions, deleteSession } from "../state.js";
-import { working, volumeOf, bestSet, setCount, setE1rm, sessionBest } from "../history.js";
-import { actions, ask, choose, esc, fmtDate, fmtKg, plural, ordinal, toast, RECORD_LABEL } from "../ui.js";
+import { working, volumeOf, bestSet, setCount, backOnTop } from "../history.js";
+import { actions, ask, choose, esc, fmtDate, fmtKg, plural, ordinal, setsText, toast, RECORD_LABEL } from "../ui.js";
 import { SET_TYPES, SET_TYPE_LABEL } from "../program.js";
 import { isWorking, workingSets, addWorkingSet } from "../workout.js";
 import { editor } from "./editor.js";
@@ -57,55 +57,61 @@ export function historyView() {
   return { title: "History", tab: "log", body: parts.join("") + more };
 }
 
-/** The screen after finishing a workout: its number, its stats and its records. */
-export function summaryView(id) {
-  const s = state.sessions.find((x) => x.id === id);
-  if (!s) return sessionView(id);
-  const work = s.exercises.flatMap((e) => working(e.sets));
-  const prs = state.records.get(id) ?? [];
-  const unit = (r) => `${Math.round(r.value).toLocaleString()} kg`;
-  const lines = prs.map((r) => `<div class="plan-row"><span>${esc(exercise(r.ex)?.name ?? r.ex)}</span><b class="num pr-val">${RECORD_LABEL[r.kind]} ${unit(r)}</b></div>`).join("");
-  return {
-    title: "Workout done",
-    body: `
-      <div class="well-done">
-        <h2>Well done!</h2>
-        <p>You completed your ${ordinal(state.sessions.findIndex((x) => x.id === id) + 1)} workout.</p>
-      </div>
-      <div class="stats">
-        <div class="stat"><b class="num">${s.durationMin ?? "–"}</b><span>minutes</span></div>
-        <div class="stat"><b class="num">${setCount(work)}</b><span>working sets</span></div>
-        <div class="stat"><b class="num">${Math.round(volumeOf(work)).toLocaleString()}</b><span>kg volume</span></div>
-      </div>
-      ${prs.length ? `<section class="card"><div class="eyebrow">${plural(prs.length, "personal record")}</div>${lines}</section>` : ""}
-      <a class="btn block primary" href="#today">Done</a>
-      <a class="btn block" style="margin-top:8px" href="#session-${encodeURIComponent(id)}">View workout</a>`,
-  };
-}
-
-export function sessionView(id) {
+/** The page of a workout. Right after finishing it, the page says so and leads to Today. */
+export function sessionView(id, { finished = false } = {}) {
   const s = state.sessions.find((x) => x.id === id);
   if (!s) return { title: "Workout", back: "#history", body: `<div class="empty">Workout not found</div>` };
   const editing = state.ui.editing === id;
+  const edit = `<button class="btn small ${editing ? "primary" : ""}" data-action="s-edit" data-id="${esc(id)}">${editing ? "Done" : "Edit"}</button>`;
   return {
-    title: s.name, back: "#history", body: editing ? editBody(s) : viewBody(s),
-    right: `<button class="btn small ${editing ? "primary" : ""}" data-action="s-edit" data-id="${esc(id)}">${editing ? "Done" : "Edit"}</button>`,
+    title: finished ? "Workout done" : s.name, back: finished ? "" : "#history", body: editing ? editBody(s) : viewBody(s, finished),
+    right: `${edit}${finished && !editing ? `<a class="btn small primary" href="#today">Done</a>` : ""}`,
   };
 }
 
-function viewBody(s) {
+function viewBody(s, finished) {
   const date = new Date(s.start);
   const work = s.exercises.flatMap((e) => working(e.sets));
-  const prs = state.records.get(s.id) ?? [];
   return `
-    <div class="eyebrow" style="margin-top:8px">${fmtDate(date, { weekday: "long", day: "numeric", month: "long", year: "numeric" })} · ${time(date)}</div>
+    ${finished ? `
+    <div class="well-done">
+      <h2>Well done!</h2>
+      <p>You completed your ${ordinal(state.sessions.indexOf(s) + 1)} workout.</p>
+    </div>` : `<div class="eyebrow" style="margin-top:8px">${fmtDate(date, { weekday: "long", day: "numeric", month: "long", year: "numeric" })} · ${time(date)}</div>`}
     <div class="stats">
       <div class="stat"><b class="num">${s.durationMin ?? "–"}</b><span>minutes</span></div>
       <div class="stat"><b class="num">${setCount(work)}</b><span>working sets</span></div>
       <div class="stat"><b class="num">${Math.round(volumeOf(work)).toLocaleString()}</b><span>kg volume</span></div>
     </div>
-    ${prs.length ? `<div class="pr-strip">${plural(prs.length, "personal record")}</div>` : ""}
-    ${s.exercises.map((e) => viewCard(e, prs)).join("")}`;
+    <div class="list">${s.exercises.map((e) => exerciseRow(s, e)).join("")}</div>`;
+}
+
+/** An exercise of a workout: its sets on one line, and a label for each record it set and for a level
+ *  from before a break that it reached again. */
+function exerciseRow(s, e) {
+  const ex = exercise(e.ex);
+  const earlier = (state.index.get(e.ex) ?? []).filter((x) => x.date < new Date(s.start));
+  const labels = (state.records.get(s.id) ?? []).filter((r) => r.ex === e.ex)
+    .map((r) => `${RECORD_LABEL[r.kind]} ${r.kind === "weight" ? fmtKg(r.value) : Math.round(r.value).toLocaleString()} kg`);
+  if (ex && working(e.sets).some((x) => backOnTop(x, [], earlier, ex, bodyweight()))) labels.push("Back on top");
+  return `
+    <a href="#exercise-${esc(e.ex)}"><div class="grow">
+      <div class="title">${starMark(e.ex)} ${esc(ex?.name ?? e.ex)}</div>
+      <div class="small muted num">${esc(setsLine(e.sets))}</div>
+      ${e.note ? `<div class="small muted">${esc(e.note)}</div>` : ""}
+      ${labels.length ? `<div class="pr-tags">${labels.map((label) => `<span class="pr-badge">${label}</span>`).join("")}</div>` : ""}
+    </div></a>`;
+}
+
+/** The sets of an exercise on one line: the working sets, then the drop sets or myo-reps mini-sets. */
+function setsLine(sets) {
+  const of = (type) => sets.filter((x) => !x.warmup && x.type === type);
+  const drops = of("drop"), minis = of("myo");
+  return [
+    setsText(of(undefined)),
+    drops.length ? `drop ${drops.map((x) => `${fmtKg(x.kg)}×${x.reps}`).join(", ")}` : "",
+    minis.length ? `myo ${minis.map((x) => x.reps).join(", ")}` : "",
+  ].filter(Boolean).join(" + ") || "Warm-up only";
 }
 
 /** The exercise editor with the start, the duration and every logged set. */
@@ -127,27 +133,6 @@ const editBody = (s) => `
     rows: setRows,
   })}
   <button class="btn block danger" style="margin-top:8px" data-action="delete-session" data-id="${esc(s.id)}">Delete workout</button>`;
-
-function viewCard(e, prs) {
-  const ex = exercise(e.ex);
-  let n = 0;
-  const mine = prs.filter((r) => r.ex === e.ex);
-  const isPr = (kind) => mine.some((r) => r.kind === kind);
-  const best = ex && working(e.sets).length ? sessionBest(working(e.sets), ex, bodyweight()) : null;
-  const rows = e.sets.map((x) => `
-    <div class="set static ${x.warmup ? "warm" : ""} ${x.type ? "fin" : ""}"><div class="set-main">
-      <span class="idx">${setLabel(x) ?? ++n}</span>
-      <span class="val num">${fmtKg(x.kg)} kg × ${x.reps}</span>
-      <span class="rir">${x.rir != null ? `RIR ${x.rir}` : ""}</span>
-      <span class="e1rm num">${ex && !x.warmup && !x.type ? `1RM ${Math.round(setE1rm(x, ex, bodyweight()))}` : ""}</span>
-    </div></div>`).join("");
-  const stat = (label, value, kind) => `<span class="${isPr(kind) ? "pr-val" : ""}">${label} <b class="num">${value}</b>${isPr(kind) ? " PR" : ""}</span>`;
-  return `<section class="ex-card"><div class="ex-head">
-      <a class="name" style="color:inherit;text-decoration:none" href="#exercise-${e.ex}">${esc(ex?.name ?? e.ex)}</a>
-      ${best ? `<div class="best small">${stat("Best 1RM", `${Math.round(best.e1rm)} kg`, "e1rm")}${stat("Set volume", `${Math.round(best.volume).toLocaleString()} kg`, "volume")}</div>` : ""}
-      ${isPr("weight") ? `<div class="pr-tags"><span class="pr-badge">${RECORD_LABEL.weight} PR</span></div>` : ""}
-      ${e.note ? `<div class="small muted">${esc(e.note)}</div>` : ""}</div>${rows}</section>`;
-}
 
 /** The sets of exercise i, each with its type, weight, reps and RIR. */
 function setRows(e, i) {

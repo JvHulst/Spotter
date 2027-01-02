@@ -161,14 +161,18 @@ export function nextSetWeight({ ex, target, done, plannedReps, next, bodyweight,
   return snapToGrid(next.kg, effectiveLoad(next.kg, ex, bodyweight) * ratio, ex, bodyweight, { maxSteps });
 }
 
+/** Share of the load that a drop set keeps. */
+const DROP = 0.75;
+
 /**
  * Finisher sets after an exercise's last working set, all taken to failure: a drop set ("drop")
- * 25% lighter, rounded down to the increment, for the same reps, or myo-reps ("myo"), three
- * mini-sets of a third of the reps at the same weight.
+ * with 25% less load, rounded down to the increment, for the same reps, or myo-reps ("myo"), three
+ * mini-sets of a third of the reps at the same weight. The load of a weighted or assisted
+ * bodyweight exercise includes the bodyweight.
  */
-export function finisherSets(kind, kg, reps, ex) {
+export function finisherSets(kind, kg, reps, ex, bodyweight = 0) {
   if (kind === "drop") {
-    const drop = kg == null || !ex.increment ? kg : Math.max(0, round2(Math.floor((kg * 0.75) / ex.increment + 1e-9) * ex.increment));
+    const drop = kg == null ? kg : snapToGrid(kg, DROP * effectiveLoad(kg, ex, bodyweight), ex, bodyweight, { round: Math.floor });
     return [{ type: "drop", kg: drop, reps, rir: 0 }];
   }
   if (kind === "myo") return Array.from({ length: 3 }, () => ({ type: "myo", kg, reps: Math.max(3, Math.round(reps / 3)), rir: 0 }));

@@ -36,11 +36,12 @@ export const cap = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 export const fmtDate = (d, opts = { weekday: "short", day: "numeric", month: "short" }) => d.toLocaleDateString(undefined, opts);
 export const fmtClock = (s) => `${s < 0 ? "+" : ""}${Math.floor(Math.abs(s) / 60)}:${String(Math.floor(Math.abs(s) % 60)).padStart(2, "0")}`;
 
-/** "68 kg × 8, 8, 7" when all sets share a weight, else "68×8, 64×9". */
+/** "68 kg × 8, 8, 7" when all sets share a weight, "12, 10 reps" when they have none, else "68×8, 64×9". */
 export function setsText(sets) {
   if (!sets.length) return "";
   const same = sets.every((s) => s.kg === sets[0].kg);
-  const body = same ? `${fmtKg(sets[0].kg)} kg × ${sets.map((s) => s.reps).join(", ")}` : sets.map((s) => `${fmtKg(s.kg)}×${s.reps}`).join(", ");
+  const reps = sets.map((s) => s.reps).join(", ");
+  const body = same ? (sets[0].kg ? `${fmtKg(sets[0].kg)} kg × ${reps}` : `${reps} reps`) : sets.map((s) => `${fmtKg(s.kg)}×${s.reps}`).join(", ");
   const rirs = sets.map((s) => s.rir).filter((r) => r != null);
   return rirs.length ? `${body} @ RIR ${rirs.join("/")}` : body;
 }

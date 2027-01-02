@@ -5,7 +5,7 @@ import { persist } from "./db.js";
 import { actions, esc, icon, fmtClock, markPoint, dropUndo } from "./ui.js";
 import { today, templateView, settingsLink } from "./views/today.js";
 import { workoutView } from "./views/workout-view.js";
-import { historyView, sessionView, summaryView } from "./views/log.js";
+import { historyView, sessionView } from "./views/log.js";
 import { libraryView, exerciseView } from "./views/library-view.js";
 import { musclesView } from "./views/muscles.js";
 import { progressView, bodyView, trackedView } from "./views/progress.js";
@@ -33,7 +33,7 @@ function route() {
     case "workout": return workoutView();
     case "history": return historyView();
     case "session": return sessionView(decodeURIComponent(id));
-    case "done": return summaryView(decodeURIComponent(id));
+    case "done": return sessionView(decodeURIComponent(id), { finished: true });
     case "library": return libraryView();
     case "exercise": return exerciseView(id);
     case "muscles": return musclesView();

@@ -160,6 +160,30 @@ export function beatsE1rm(set, logged, entries, ex, bodyweight) {
   return setE1rm(set, ex, bodyweight) > Math.max(...before.map((s) => setE1rm(s, ex, bodyweight))) + 1e-9;
 }
 
+/** Sessions before a break whose best set is the level from before it. */
+const LEVEL_SESSIONS = 4;
+
+/**
+ * The level of an exercise from before its last break longer than RETURN_AFTER_DAYS, as an
+ * estimated one-rep max, when no session since that break has reached it, else null. `entries` are
+ * the exercise's sessions, oldest first.
+ */
+export function lostLevel(entries, ex, bodyweight) {
+  const back = entries.findLastIndex((e, i) => i > 0 && daysBetween(entries[i - 1].date, e.date) > RETURN_AFTER_DAYS);
+  if (back < 0) return null;
+  const best = (list) => Math.max(...list.flatMap((e) => e.sets).map((s) => setE1rm(s, ex, bodyweight)));
+  const level = best(entries.slice(Math.max(0, back - LEVEL_SESSIONS), back));
+  return best(entries.slice(back)) < level - 1e-9 ? level : null;
+}
+
+/** Whether a set is the first to reach the exercise's level from before a break (see lostLevel).
+ *  `logged` and `entries` are as in beatsE1rm. */
+export function backOnTop(set, logged, entries, ex, bodyweight) {
+  const level = lostLevel(entries ?? [], ex, bodyweight);
+  const reaches = (s) => !s.warmup && s.reps > 0 && setE1rm(s, ex, bodyweight) >= level - 1e-9;
+  return level != null && reaches(set) && !logged.some(reaches);
+}
+
 /**
  * True when an exercise's last n sessions brought no estimate above the best of the n sessions
  * before them, all without a break longer than RETURN_AFTER_DAYS. `series` is from exerciseSeries.

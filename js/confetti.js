@@ -1,10 +1,11 @@
-// A burst of confetti over the screen, for a finished workout. It draws on a canvas that ignores
-// taps and removes itself after a few seconds.
+// A burst of confetti over the screen, for a finished workout or a level that was reached again. It
+// draws on a canvas that ignores taps and removes itself after a few seconds.
 
 const COLORS = ["#e8590c", "#2f6fe4", "#26883f", "#d93d42", "#f2c230", "#ffffff"];
 const DURATION_MS = 3200;
 
-export function confetti(count = 150) {
+/** Throw `count` pieces from the point (x, y); speed 1 spreads them over the screen. */
+export function confetti({ count = 150, x = innerWidth / 2, y = innerHeight * 0.35, speed = 1 } = {}) {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   // One canvas pixel per pixel of the screen, so the pieces have sharp edges.
   const canvas = Object.assign(document.createElement("canvas"), { width: innerWidth * devicePixelRatio, height: innerHeight * devicePixelRatio });
@@ -13,7 +14,7 @@ export function confetti(count = 150) {
   const ctx = canvas.getContext("2d");
   ctx.scale(devicePixelRatio, devicePixelRatio);
   const pieces = Array.from({ length: count }, () => ({
-    x: innerWidth / 2, y: innerHeight * 0.35, vx: (Math.random() - 0.5) * 16, vy: -Math.random() * 14 - 4,
+    x, y, vx: (Math.random() - 0.5) * 16 * speed, vy: (-Math.random() * 14 - 4) * speed,
     size: 5 + Math.random() * 6, color: COLORS[Math.floor(Math.random() * COLORS.length)],
     angle: Math.random() * Math.PI, spin: (Math.random() - 0.5) * 0.4,
   }));

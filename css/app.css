@@ -101,9 +101,9 @@ header.swipe-down::before, .mini::before {
 }
 header.swipe-down, .mini { touch-action: none; -webkit-user-drag: none; }
 header .minimize { margin: 0 -6px 0 -8px; }
-header.swipe-down { padding-bottom: 18px; }
-/* The handle lies under the title, away from the top edge, where the iPhone keeps swipes to itself. */
-header .grabber { position: absolute; bottom: 8px; left: 50%; width: 40px; height: 5px; margin-left: -20px; border-radius: 3px; background: color-mix(in srgb, var(--muted) 55%, var(--bg)); }
+/* The handle has room of its own above the name, clear of the island of the iPhone. The whole header can be pulled. */
+header.swipe-down { padding-top: calc(env(safe-area-inset-top) + 24px); }
+header .grabber { position: absolute; top: calc(env(safe-area-inset-top) + 10px); left: 50%; width: 40px; height: 5px; margin-left: -20px; border-radius: 3px; background: color-mix(in srgb, var(--muted) 45%, var(--bg)); }
 header.top h1 { font-size: 22px; margin: 0; flex: 1; letter-spacing: -0.01em; }
 header.top .back { font-size: 17px; color: var(--accent-text); padding: 8px 8px 8px 0; text-decoration: none; white-space: nowrap; }
 main { padding: 4px 16px calc(var(--tabbar) + env(safe-area-inset-bottom) + 24px); }
@@ -218,13 +218,16 @@ button, a, label { touch-action: manipulation; }
 .chip.swatch { background: var(--swatch); color: #fff; box-shadow: 0 0 0 2px transparent; }
 .chip.swatch.on { background: #fff; color: var(--swatch); box-shadow: 0 0 0 2px var(--swatch); }
 .badge { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 650; }
-.mode-up { color: var(--up); }
+/* More weight and more reps are both progress. */
+.mode-up, .mode-reps { color: var(--up); }
 .mode-down { color: var(--down); }
 .mode-return { color: var(--return); }
-.mode-reps, .mode-new { color: var(--muted); }
+.mode-new { color: var(--muted); }
 
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; }
 .stat { background: var(--surface); border-radius: 14px; padding: 12px; }
+.stats.plain { margin: 4px 0 0; }
+.stats.plain .stat { padding: 4px 0 0; }
 .stat b { display: block; font-size: 22px; letter-spacing: -0.02em; }
 .stat span { font-size: 12px; color: var(--muted); }
 
@@ -245,14 +248,6 @@ button, a, label { touch-action: manipulation; }
   position: relative; overflow: hidden; display: grid; grid-template-columns: 48px minmax(0, 1fr) 14px minmax(0, 0.8fr) 62px 52px;
   align-items: center; min-height: 54px; border-top: 1px solid var(--line); background: var(--surface);
 }
-.set.static { display: block; }
-.set-main {
-  display: grid; grid-template-columns: 28px 1fr auto auto; align-items: center; gap: 10px;
-  padding: 10px 16px; width: 100%; min-height: 48px; text-align: left;
-}
-.set .e1rm { min-width: 64px; text-align: right; font-size: 13px; color: var(--muted); }
-.best { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 4px; color: var(--muted); }
-.pr-val { color: var(--accent-text); font-weight: 700; }
 .well-done { text-align: center; padding: 28px 0 8px; }
 .well-done h2 { font-size: 30px; letter-spacing: -0.02em; margin: 0 0 6px; }
 .well-done p { margin: 0; color: var(--muted); }
@@ -289,11 +284,6 @@ a.btn { text-decoration: none; }
 .set::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--accent); transform: scaleY(0); transition: transform 0.2s var(--ease); }
 .set.next::before { transform: none; }
 .split-row { width: 100%; text-align: left; }
-.set .idx { font-size: 13px; font-weight: 700; color: var(--muted); text-align: center; }
-.set.warm .idx { color: var(--return); }
-.set.fin .idx { color: var(--accent-text); }
-.set .val { font-size: 17px; font-weight: 650; }
-.set .rir { font-size: 13px; color: var(--muted); }
 .set .tick {
   justify-self: center; width: 36px; height: 36px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--accent-text) 75%, var(--line));
   display: grid; place-items: center; position: relative; cursor: pointer;
@@ -304,7 +294,6 @@ a.btn { text-decoration: none; }
 .tick input { position: absolute; inset: -8px; width: calc(100% + 16px); height: calc(100% + 16px); margin: 0; opacity: 0; cursor: pointer; }
 .tick path { stroke-dasharray: 23; stroke-dashoffset: 23; }
 .set.done .tick path { stroke-dashoffset: 0; transition: stroke-dashoffset 0.15s ease-out; }
-.set.done .val { color: var(--muted); }
 .set .tick svg { width: 18px; height: 18px; }
 .stepper { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; background: var(--surface); border-radius: 12px; }
 .stepper button { height: 48px; font-size: 24px; font-weight: 500; color: var(--accent-text); }
@@ -314,7 +303,10 @@ a.btn { text-decoration: none; }
 }
 .stepper input:focus { outline: none; }
 .field-label { font-size: 12px; font-weight: 700; color: var(--muted); margin: 8px 2px 4px; text-transform: uppercase; letter-spacing: 0.05em; }
-.add-set { display: block; width: 100%; padding: 12px 16px; border-top: 1px solid var(--line); text-align: left; font-weight: 650; color: var(--accent-text); }
+.add-sets { display: flex; border-top: 1px solid var(--line); }
+.add-sets button { padding: 12px 16px; font-weight: 650; color: var(--accent-text); }
+.add-sets button:first-child { flex: 1; text-align: left; }
+.add-sets .muted { color: var(--muted); }
 .bw-row { display: flex; align-items: center; gap: 10px; margin: 8px 0 4px; padding: 8px 14px; border-radius: 14px; background: var(--surface); }
 .bw-row input { width: 72px; border: 0; border-radius: 10px; padding: 8px; background: var(--surface-2); text-align: center; font-size: 17px; font-weight: 700; }
 .text-actions { margin-top: 10px; }
@@ -400,13 +392,22 @@ body:has(.sheet-bg:not(.leaving), .dropdown-bg:not(.leaving)) { overflow: hidden
 .search-box .search:placeholder-shown + .clear { display: none; }
 
 /* Muscles */
-.muscles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0; }
-.muscle { background: var(--surface); border-radius: 14px; padding: 12px; }
-.muscle .head { display: flex; justify-content: space-between; align-items: baseline; }
-.muscle .name { font-weight: 700; text-transform: capitalize; }
-.muscle .meter { position: relative; height: 8px; border-radius: 4px; background: var(--surface-2); margin: 10px 0 6px; overflow: hidden; }
-.muscle .meter div { position: absolute; inset: 0 auto 0 0; background: var(--chart); border-radius: 4px; transform-origin: 0 50%; animation: fill 0.7s var(--ease) backwards; }
-@keyframes fill { from { transform: scaleX(0); } }
+.body-map { display: block; width: calc(100% + 16px); margin: 4px -8px 12px; --skin: color-mix(in srgb, var(--text) 9%, var(--bg)); --rest: color-mix(in srgb, var(--text) 20%, var(--bg)); }
+.body-map .skin { fill: var(--skin); }
+/* A muscle is lit by --lit: 0% for no sets in the last 7 days, 100% for the weekly guide. */
+.body-map [style] { fill: color-mix(in srgb, var(--chart) var(--lit), var(--rest)); cursor: pointer; }
+.body-map .on[style] { stroke: var(--text); stroke-width: 1.6; }
+.body-map text { font-size: 10.5px; fill: var(--muted); }
+.body-map .back text { text-anchor: end; }
+.body-map .name { font-size: 11.5px; font-weight: 700; fill: var(--text); }
+.body-map .on .name { fill: var(--accent-text); }
+.body-map .meter { fill: var(--surface-2); }
+.body-map .fill { fill: var(--chart); }
+.body-map .area { fill: transparent; cursor: pointer; }
+.body-map polyline { fill: none; stroke: var(--muted); stroke-width: 0.8; opacity: 0.55; pointer-events: none; }
+.body-map circle { fill: var(--muted); pointer-events: none; }
+.body-map .on polyline { stroke: var(--accent-text); stroke-width: 1.4; opacity: 1; }
+.body-map .on circle { fill: var(--accent-text); }
 .status { font-size: 12px; font-weight: 700; }
 .status.fresh { color: var(--down); }
 .status.ready { color: var(--up); }
@@ -500,7 +501,6 @@ body:has(.sheet-bg:not(.leaving), .dropdown-bg:not(.leaving)) { overflow: hidden
   background: color-mix(in srgb, var(--accent) 15%, transparent); padding: 3px 8px; border-radius: 999px;
 }
 .pr-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-.pr-strip { margin: -4px 0 12px; font-size: 14px; font-weight: 700; color: var(--accent-text); }
 .fields { display: grid; grid-template-columns: minmax(0, 1fr) 84px; gap: 10px; }
 .edit-set {
   display: grid; grid-template-columns: 30px minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 0.7fr) 32px;

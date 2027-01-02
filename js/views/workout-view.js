@@ -12,10 +12,10 @@
 
 import { state, exercise, bodyweight, setWeight, saveActive, saveProgram } from "../state.js";
 import { template, targetFor, alternativeSections, proposeChange, plainBodyweight, favorites, SET_TYPES, SET_TYPE_LABEL } from "../program.js";
-import { beatsE1rm, muscleStats, muscleShares } from "../history.js";
+import { beatsE1rm, backOnTop, muscleStats, muscleShares } from "../history.js";
 import { MUSCLES } from "../library.js";
 import { WEEKLY_SETS_GUIDE } from "./muscles.js";
-import { logSet, undoSet, editSet, setEdited, setType, setWarmups, addSet, removeSet, removeExercise, swapExercise, addExercise, toggleSuperset,
+import { logSet, undoSet, editSet, setEdited, setType, setWarmups, addSet, addDropSet, canDrop, removeSet, removeExercise, swapExercise, addExercise, toggleSuperset,
   moveExercise, saveAsTemplate, updateTemplate, finishWorkout, discardWorkout, remember, localIso, adaptive } from "../workout.js";
 import { isUntouched } from "../carry.js";
 import { actions, ask, cap, choose, dropdown, esc, fmtKg, ago, since, setsText, icon, toast, linkButton } from "../ui.js";
@@ -99,7 +99,8 @@ function card(entry, e) {
         ${changeHint(entry, e, slot)}
       </div>
       ${rows}
-      <button class="add-set" data-action="add-set" data-e="${e}">+ Set</button>
+      <div class="add-sets"><button data-action="add-set" data-e="${e}">+ Set</button>
+        ${canDrop(entry) ? `<button class="muted" data-action="add-drop" data-e="${e}">+ Drop set</button>` : ""}</div>
       ${entry.note ? `<div class="small muted" style="padding:0 16px 14px">${esc(entry.note)}</div>` : ""}
     </section>`;
 }
@@ -130,28 +131,49 @@ function changeHint(entry, e, slot) {
 }
 
 /**
- * The major muscle with the fewest sets in the last 7 days and today's plan together, when it is
- * below half the weekly guide, with an exercise for it: the one you used most lately, and in a
- * workout of bodyweight exercises only, a bodyweight exercise.
+ * The major muscles by their sets in the last 7 days and today's plan together, fewest first, as
+ * {muscle, sets, id}, each with an exercise for it: the one you used most lately that is not in the
+ * workout, and in a workout of bodyweight exercises only, a bodyweight exercise.
  */
-function gapCard() {
+function musclesBehind() {
   const stats = muscleStats(state.sessions, state.library, new Date());
   const planned = new Map();
   for (const x of state.active.exercises) {
     for (const [m, share] of muscleShares(x.ex, state.library)) planned.set(m, (planned.get(m) ?? 0) + share * x.sets.filter((s) => !s.warmup).length);
   }
-  const [muscle, sets] = MUSCLES.map((m) => [m, (stats.get(m)?.sets7 ?? 0) + (planned.get(m) ?? 0)]).sort((a, b) => a[1] - b[1])[0];
-  if (sets >= WEEKLY_SETS_GUIDE / 2) return "";
   const use = (id) => state.usage.get(id) ?? { recent: 0, total: 0 };
-  const pick = [...state.library.exercises.values()]
-    .filter((x) => x.muscle === muscle && !inWorkout().includes(x.id) && (!bodyweightOnly() || plainBodyweight(x.id)))
-    .sort((a, b) => use(b.id).recent - use(a.id).recent || use(b.id).total - use(a.id).total)[0];
-  if (!pick) return "";
+  const options = [...state.library.exercises.values()].filter((x) => !inWorkout().includes(x.id) && (!bodyweightOnly() || plainBodyweight(x.id)))
+    .sort((a, b) => use(b.id).recent - use(a.id).recent || use(b.id).total - use(a.id).total);
+  return MUSCLES.map((muscle) => ({
+    muscle, sets: (stats.get(muscle)?.sets7 ?? 0) + (planned.get(muscle) ?? 0), id: options.find((x) => x.muscle === muscle)?.id,
+  })).sort((a, b) => a.sets - b.sets);
+}
+
+/** An exercise for the muscle furthest behind, when it is below half the weekly guide. */
+function gapCard() {
+  const [{ muscle, sets, id }] = musclesBehind();
+  if (sets >= WEEKLY_SETS_GUIDE / 2 || !id) return "";
   return `
     <section class="card proposal row">
-      <div class="grow small">Your <b>${esc(muscle)}</b> got ${fmtKg(sets)} sets in the last 7 days, counting today. Add ${esc(pick.name)}?</div>
-      <button class="btn small primary" data-action="add-gap" data-id="${pick.id}">Add</button>
+      <div class="grow small">Your <b>${esc(muscle)}</b> got ${fmtKg(sets)} sets in the last 7 days, counting today. Add ${esc(exercise(id).name)}?</div>
+      <button class="btn small primary" data-action="add-gap" data-id="${id}">Add</button>
     </section>`;
+}
+
+/** Exercises to add to the workout, as {id, why}: for the three muscles furthest behind this week, and
+ *  the one that was most often in a workout with today's exercises in the last half year. */
+function additions() {
+  const list = musclesBehind().filter((m) => m.id && m.sets < WEEKLY_SETS_GUIDE).slice(0, 3)
+    .map(({ muscle, sets, id }) => ({ id, why: `${cap(muscle)}: ${fmtKg(sets)} of ${WEEKLY_SETS_GUIDE} sets this week, counting today` }));
+  const here = inWorkout(), together = new Map();
+  for (const s of state.sessions.filter((x) => Date.now() - new Date(x.start) < 182 * 86400000)) {
+    const ids = s.exercises.map((e) => e.ex);
+    if (!ids.some((id) => here.includes(id))) continue;
+    for (const id of ids) if (!here.includes(id) && !list.some((x) => x.id === id) && exercise(id)) together.set(id, (together.get(id) ?? 0) + 1);
+  }
+  const [often] = [...together].sort((a, b) => b[1] - a[1]);
+  if (often?.[1] > 1) list.push({ id: often[0], why: "Often in a workout with these exercises" });
+  return list;
 }
 
 const supersetButton = (e) => linkButton(state.active.exercises[e].superset, `data-action="superset" data-e="${e}"`);
@@ -174,9 +196,10 @@ function showValues(e) {
   });
 }
 
-// The check mark is a switch, which makes an iPhone tick when it is tapped. It logs a set with the values shown, and a second tap undoes it. A set still
-// without a weight puts the cursor in its weight field instead. A set with a new best estimated
-// one-rep max explodes.
+// The check mark is a switch, which makes an iPhone tick when it is tapped. It logs a set with the
+// values shown, and a second tap undoes it. A set still without a weight puts the cursor in its weight
+// field instead. A set with a new best estimated one-rep max explodes, and the first set back at the
+// level from before a break brings some confetti.
 actions.tick = (d, el) => {
   const set = setAt(d);
   if (set.done) return undoSet(+d.e, +d.s);
@@ -186,7 +209,13 @@ actions.tick = (d, el) => {
     return "keep";
   }
   const { ex, sets } = state.active.exercises[+d.e];
-  if (beatsE1rm(set, sets.filter((s) => s.done), state.index.get(ex), exercise(ex), bodyweight())) explode(el);
+  const record = [set, sets.filter((s) => s.done), state.index.get(ex), exercise(ex), bodyweight()];
+  if (beatsE1rm(...record)) explode(el);
+  if (backOnTop(...record)) {
+    const { left, top } = el.getBoundingClientRect();
+    confetti({ count: 50, x: left, y: top, speed: 0.6 });
+    toast(`Back on top: ${exercise(ex).name} is at its old level again`);
+  }
   requestAnimationFrame(() => requestAnimationFrame(() => showNext(+d.e)));
   return logSet(+d.e, +d.s);
 };
@@ -233,6 +262,7 @@ actions["remove-set"] = async ({ e, s }) => {
   toast("Set deleted", undo);
 };
 actions["add-set"] = ({ e }) => addSet(+e);
+actions["add-drop"] = ({ e }) => addDropSet(+e);
 actions.superset = ({ e }) => toggleSuperset(+e);
 actions["bw-today"] = (_, el) => {
   const kg = parseFloat(el.value.replace(",", "."));
@@ -323,7 +353,7 @@ actions.swap = ({ e }) => {
   });
 };
 actions["add-exercise"] = () => openSheet({
-  title: "Add exercise", exclude: inWorkout(),
+  title: "Add exercise", exclude: inWorkout(), suggest: additions(),
   pick: async (id) => { await addExercise(id); closeSheet(); },
 });
 actions["save-template"] = async () => {

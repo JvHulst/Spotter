@@ -9,7 +9,7 @@ import { splitWeighted } from "./strong.js";
 import { template, rotation, dayPlan, targetFor, restFor, warmupFor, setTrainingValue, ownTemplate, createTemplate, setTemplateSlots,
   setSlotOption } from "./program.js";
 import { afterSet, firstOpen as firstOpenIn } from "./rest.js";
-import { carryDown } from "./carry.js";
+import { carryDown, isUntouched } from "./carry.js";
 import { toggleLink, moveLinked, removeLinked } from "./reorder.js";
 import { restChanged } from "./push.js";
 
@@ -35,7 +35,7 @@ function entryFor(id, slot, nSets = slot?.sets ?? 3) {
     sets: [
       ...warmups.map((w) => ({ warmup: true, kg: w.kg, reps: w.reps, rir: null, done: false })),
       ...plan.sets.map((s) => ({ kg: s.kg, planKg: s.kg, reps: s.reps, planReps: s.reps, rir: plan.rir, done: false })),
-      ...finisherSets(finisher, last.kg, last.reps, exercise(id)).map((s) => ({ ...s, done: false })),
+      ...finisherSets(finisher, last.kg, last.reps, exercise(id), bodyweight()).map((s) => ({ ...s, done: false })),
     ],
   };
 }
@@ -63,7 +63,7 @@ export const adaptive = () => !template(state.active.template)?.custom;
  * Set the weights of an entry's open working sets from its plan and its logged sets. Each logged
  * set with RIR adjusts the open sets after it (see nextSetWeight), in order, so logging and
  * undoing sets give the same weights. With suggestions turned off the open sets keep their plan.
- * Open finisher sets follow the last working set. Sets whose weight was edited keep it.
+ * Open finisher sets follow (see planFinisher). Sets whose weight was edited keep it.
  */
 function replan(entry) {
   const ex = exercise(entry.ex);
@@ -77,12 +77,29 @@ function replan(entry) {
       later.kg = nextSetWeight({ ex, target, done, plannedReps: done.planReps ?? done.reps, next: later, bodyweight: bodyweight() });
     }
   });
-  const base = work.at(-1);
-  if (!base) return;
-  const planned = finisherSets(entry.finisher, base.kg, base.planReps ?? base.reps, ex);
-  entry.sets.filter((x) => x.type).forEach((s, i) => {
-    if (!s.done && !s.edited && planned[i]) s.kg = planned[i].kg;
-  });
+  planFinisher(entry);
+}
+
+/** The weight and reps of the next drop set or myo-reps mini-set after `set`. */
+const finisherAfter = (type, set, id) =>
+  finisherSets(type, set.kg, (set.done ? null : set.planReps) ?? set.reps, exercise(id), bodyweight())[0];
+
+/** Give the open finisher sets of an entry the weight and reps that follow from its last working
+ *  set, or from the drop set before them. A field that was typed in keeps its value. */
+function planFinisher(entry) {
+  let from = entry.sets.findLast(isWorking);
+  if (!from) return;
+  for (const set of entry.sets.filter((x) => x.type)) {
+    const plan = finisherAfter(set.type, from, entry.ex);
+    for (const field of ["kg", "reps"]) if (isUntouched(set, field)) set[field] = plan[field];
+    if (set.type === "drop") from = set;
+  }
+}
+
+/** Whether a drop set can follow the sets of an entry: its weight is known and can go down. */
+export function canDrop(entry) {
+  const from = entry.sets.findLast((x) => x.type === "drop") ?? entry.sets.findLast(isWorking);
+  return from?.kg != null && finisherAfter("drop", from, entry.ex).kg !== from.kg;
 }
 
 /** Turn the warm-up sets of entry e on or off, and store the choice as the exercise's own value (see setTrainingValue). */
@@ -100,24 +117,47 @@ export async function setWarmups(e, on) {
   await saveActive();
 }
 
-/**
- * Make set s of entry e a working set (""), a warm-up, a drop set or a myo-reps mini-set. A drop
- * set or myo-reps mini-set is the exercise's finisher: the exercise keeps the type of its first
- * such set, and a built-in day's slot stores it, so that the next workout plans the same finisher.
- */
-export async function setType(e, s, type) {
-  const entry = state.active.exercises[e];
-  const set = entry.sets[s];
-  delete set.warmup;
-  delete set.type;
-  if (type === "warmup") Object.assign(set, { warmup: true, rir: null });
-  else if (type) Object.assign(set, { type, rir: 0 });
-  else set.rir ??= targetFor(entry.ex).rir[0];
+/** Plan the open sets of an entry after a change of its finisher sets. The exercise keeps the type of
+ *  its first such set, and a built-in day's slot stores it, so that the next workout plans the same
+ *  finisher. */
+async function finisherChanged(entry) {
   entry.finisher = entry.sets.find((x) => x.type)?.type ?? "";
   replan(entry);
   setSlotOption(state.active.template, entry.slot, "finisher", entry.finisher);
   await saveProgram();
   await saveActive();
+}
+
+/** Make set s of entry e a working set (""), a warm-up, a drop set or a myo-reps mini-set. An open set
+ *  gets the weight and reps of its new type: a finisher set those of planFinisher, and a former
+ *  finisher set those of the last working set. */
+export async function setType(e, s, type) {
+  const entry = state.active.exercises[e];
+  const set = entry.sets[s];
+  const like = set.type && entry.sets.findLast(isWorking);
+  delete set.warmup;
+  delete set.type;
+  if (type === "warmup") Object.assign(set, { warmup: true, rir: null });
+  else if (type) Object.assign(set, { type, rir: 0 });
+  else {
+    set.rir = set.rir || targetFor(entry.ex).rir[0];
+    if (like && isUntouched(set, "kg")) set.kg = set.planKg = like.planKg ?? like.kg;
+    if (like && isUntouched(set, "reps")) set.reps = set.planReps = like.planReps ?? like.reps;
+  }
+  await finisherChanged(entry);
+}
+
+/** Add a drop set at the end of entry e. It follows the set before it directly, so a rest that is
+ *  running before it ends. */
+export async function addDropSet(e) {
+  const entry = state.active.exercises[e];
+  entry.sets.push({ type: "drop", kg: null, reps: null, rir: 0, done: false });
+  if (entry.sets.slice(0, -1).every((x) => x.done)) {
+    state.active.rest = null;
+    restChanged();
+  }
+  state.active.focus = firstOpen(e);
+  await finisherChanged(entry);
 }
 
 /**
